@@ -1,6 +1,6 @@
 // Service worker sencillo para Ensy estudio Sp32 G.R.G: cachea los assets
 // estáticos del simulador para uso offline en PWA / APK WebView.
-const CACHE = 'ensy-sp32-v1';
+const CACHE = 'ensy-sp32-v2';
 const PRECACHE = [
   './',
   './index.html',
@@ -13,6 +13,10 @@ const PRECACHE = [
   './icon-maskable-512.png',
   './customizations.css',
   './board-model.js',
+  './builder.html',
+  './builder.css',
+  './builder.js',
+  './builder-model.js',
   './accessibility.js',
   './library/styles.css',
   './library/index.js',

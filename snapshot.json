@@ -7,7 +7,7 @@
       "path": "index.html",
       "source": "https://learn-esp32.vercel.app/",
       "originalSha256": "e7f458145efae3f1f57bf97c858277ba51e0962b8b810123ca0f486f25fd1c84",
-      "publishedSha256": "a396625376deccc44adbe3ccbdc6cef525d6ad95eb4c3508849471edfd219bf8"
+      "publishedSha256": "748c44c0b1cc76ae5090d62c0c592ee35d8c8429d7cff54ba1d5101cfb249f76"
     },
     {
       "path": "robots.txt",
@@ -19,7 +19,7 @@
       "path": "sitemap.xml",
       "source": "https://learn-esp32.vercel.app/sitemap.xml",
       "originalSha256": "66b8ecf35169878128751adaca64b6b41b86f5248196475064ac0a4e9457cf71",
-      "publishedSha256": "bfcff3638f5c19b3c8539690f66d2c7b52d2309e72e8fba2a28322e79eebf64d"
+      "publishedSha256": "b1134491c79ce942d5a436db823be058083d006741710a9c01d5cf305ad97dac"
     },
     {
       "path": "favicon.ico",
@@ -67,7 +67,7 @@
       "path": "assets/index-DkuYVBNg.js",
       "source": "https://learn-esp32.vercel.app/assets/index-DkuYVBNg.js",
       "originalSha256": "f2902a4e5799a4cc2370b824690fd1178c0efb6e2e6ec4de0ee43f17ec3e3e57",
-      "publishedSha256": "26cb8a6960c347e7da0a48bfafc057b64c4cfd0031b614c26629cb79912f8c2e"
+      "publishedSha256": "6088a69c97f0b2e4394aa6285d9b6bbabb593cf8e7bee4988bcf0795facb0109"
     },
     {
       "path": "assets/index-D92WvK9w.css",
@@ -397,7 +397,7 @@
       "path": "sw.js",
       "source": "local",
       "originalSha256": "6fdd6aec1ad106cd23f4608ada442c847be40bd8d7963a460b07e4392900f2e5",
-      "publishedSha256": "6fdd6aec1ad106cd23f4608ada442c847be40bd8d7963a460b07e4392900f2e5"
+      "publishedSha256": "5d5934bc3afef377cbe5bb1ac1da5874c98f40abdb7bb38ca5b1fbb18fee0d9b"
     }
   ]
 }

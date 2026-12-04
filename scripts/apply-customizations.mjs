@@ -56,6 +56,7 @@ export function customize(name, text) {
       '.6+.38*e/t)});installLibraryThumbnails()}catch(e)');
     replaceOnce('resetProgress:()=>{G.done.clear();try{localStorage.removeItem(`learn-esp32:done`)}catch{}G.paintDone(),Cn()}',
       'resetProgress:()=>{if(!window.confirm(x(`Reset progress`)+`?`))return;try{localStorage.removeItem(`learn-esp32:done`)}catch(e){K.log(x(`Error`)+`: `+e.message);return}G.done.clear();G.paintDone(),Cn()}');
+    if (text.includes(" · Learn ESP32`")) text = text.replace(" · Learn ESP32`", " · Ensy estudio Sp32 G.R.G`");
     return text;
   }
   if (!/^assets\/stage-.*\.js$/.test(name)) return text;

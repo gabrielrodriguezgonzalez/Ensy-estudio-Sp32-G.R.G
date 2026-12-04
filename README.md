@@ -18,10 +18,23 @@
 - **Placa 3D interactiva**: arrastra o usa WASD/Q/E/rueda para explorar; haz clic en componentes para inspeccionarlos.
 - **Cableado y esquemas** por lección, con notas de seguridad.
 - **Editor de código Arduino** con botón *Run* y monitor serie simulado.
+- **Constructor de circuitos libre**: crea tu propio tablero desde cero, coloca componentes, cablea pines, comprueba cortos/polaridad, activa GPIO y guarda o exporta el diseño (JSON/PNG).
 - **Selector de placa**: ESP32 DevKit, ESP32-S3 y ESP8266 NodeMCU (ficha y enlace al laboratorio ESP32-S3 de Sp32 Studio).
 - **21 idiomas**, progreso guardado localmente y diseño adaptable a móvil.
 - **PWA instalable** con service worker para uso offline.
 - **APK Android** WebView que sirve la PWA desde assets, sin depender de internet.
+
+## Constructor de circuitos («Mi tablero»)
+
+Abre **Circuito** en el menú lateral o la tarjeta **Crea tu circuito** de la portada.
+
+- Elige placa: ESP32 DevKit, ESP32-S3 DevKitC-1 o ESP8266 NodeMCU.
+- Coloca componentes desde la paleta (LED, resistencia, pulsador, zumbador, LDR, PIR, servo, potenciómetro, OLED) y arrástralos por el tablero.
+- Cablea con la herramienta **Cablear**: toca un pin y luego otro; cambia el color del cable.
+- Usa **Comprobar** para validar continuidad, polaridad, cortos, resistencias y lecturas analógicas; activa GPIO y entradas desde el panel inferior.
+- Carga una de las 7 plantillas, guarda en el navegador o exporta/importa JSON y exporta una imagen PNG.
+
+El comprobador es educativo: no ejecuta firmware ni sustituye a un simulador eléctrico SPICE.
 
 ## Alcance del simulador (importante)
 

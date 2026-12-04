@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Constructor de circuitos — Ensy estudio Sp32 G.R.G</title>
+  <meta name="description" content="Crea tus propios circuitos ESP32, ESP32-S3 y ESP8266 desde cero en tu propio tablero: componentes, cables, pines y comprobación educativa." />
+  <meta name="theme-color" content="#f8f1e6" />
+  <link rel="icon" href="./favicon.ico" sizes="48x48" />
+  <link rel="manifest" href="./site.webmanifest" />
+  <link rel="stylesheet" href="./builder.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="brand" href="./index.html" title="Volver a las lecciones">
+        <svg viewBox="0 0 88 70" aria-hidden="true" class="logo"><g><path class="waves" d="M32.5 48.9a16 16 0 0 1 23 0M22.4 39.2a30 30 0 0 1 43.2 0M12.4 29.4a44 44 0 0 1 63.2 0"/><circle class="dot" cx="44" cy="60" r="6"/></g></svg>
+        <div><strong>Ensy <span>Sp32</span></strong><small>Constructor</small></div>
+      </a>
+
+      <div class="panel">
+        <h2>Placa</h2>
+        <select id="boardSelect" aria-label="Modelo de placa">
+          <option value="esp32">ESP32 DevKit</option>
+          <option value="esp32s3">ESP32-S3 DevKitC-1</option>
+          <option value="esp8266">ESP8266 NodeMCU</option>
+        </select>
+        <p class="hint" id="boardHint"></p>
+      </div>
+
+      <div class="panel">
+        <h2>Plantillas</h2>
+        <select id="templateSelect" aria-label="Plantilla de circuito">
+          <option value="">Elige un ejemplo…</option>
+        </select>
+        <div class="tools actions">
+          <button id="btnTemplate" class="secondary">Cargar plantilla</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Componentes</h2>
+        <div class="parts" id="partsPalette"></div>
+        <p class="hint">Toca un componente y luego el tablero.</p>
+      </div>
+
+      <div class="panel">
+        <h2>Herramientas</h2>
+        <div class="tools">
+          <button id="toolSelect" class="tool active" data-tool="select">Seleccionar</button>
+          <button id="toolWire" class="tool" data-tool="wire">Cablear</button>
+          <button id="toolDelete" class="tool" data-tool="delete">Borrar</button>
+        </div>
+        <label class="wire-color">Color del cable
+          <input type="color" id="wireColor" value="#e05a47" aria-label="Color del cable" />
+        </label>
+        <div class="tools actions">
+          <button id="btnRotate" class="secondary">Rotar 90°</button>
+          <button id="btnDuplicate" class="secondary">Duplicar</button>
+          <button id="btnClear" class="danger">Limpiar tablero</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Proyecto</h2>
+        <div class="tools actions">
+          <button id="btnSave" class="secondary">Guardar</button>
+          <button id="btnLoad" class="secondary">Cargar</button>
+          <button id="btnExportJson" class="secondary">Exportar JSON</button>
+          <button id="btnImportJson" class="secondary">Importar JSON</button>
+          <button id="btnExportPng" class="secondary">Exportar imagen</button>
+        </div>
+        <input type="file" id="importFile" accept="application/json,.json" hidden />
+        <p class="hint" id="saveStatus" role="status">Se guarda en este navegador.</p>
+      </div>
+
+      <details class="panel small help">
+        <summary>Consejos de conexión</summary>
+        <ul class="tips">
+          <li>Usa <b>Cablear</b> y toca un pin; luego otro pin.</li>
+          <li>Rojo = 3V3, negro = GND, otros colores para señales.</li>
+          <li>Un LED siempre necesita una resistencia de 220–330 Ω.</li>
+          <li>ESP8266: ADC de 0–1 V (A0). ESP32: ADC de 3,3 V y 12 bits.</li>
+          <li>No alimentes motores o servos desde un GPIO: usa 3V3 y GND común.</li>
+          <li>Este tablero comprueba el cableado; no simula firmware real.</li>
+        </ul>
+      </details>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Sección de práctica libre</p>
+          <h1>Crea tu circuito desde cero</h1>
+          <p class="sub">Elige una placa, coloca componentes y conecta sus pines. El tablero comprueba el cableado y guarda tu diseño en este navegador.</p>
+        </div>
+        <div class="top-actions">
+          <a class="ghost" href="./index.html">← Lecciones</a>
+          <a class="ghost" href="https://gabrielrodriguezgonzalez.github.io/Sp32-Studio-G.R.G/" target="_blank" rel="noopener noreferrer">Sp32 Studio</a>
+        </div>
+      </header>
+
+      <div class="board-wrap">
+        <div class="board-toolbar">
+          <span id="toolStatus">Herramienta: Seleccionar</span>
+          <span id="cursorStatus">x: 0 · y: 0</span>
+        </div>
+        <svg id="board" viewBox="0 0 1200 760" xmlns="http://www.w3.org/2000/svg" tabindex="0" role="application" aria-label="Tablero de circuito: coloca componentes y conecta pines">
+          <defs>
+            <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e8dcc9" stroke-width="0.8"/>
+            </pattern>
+            <filter id="shadow" x="-8%" y="-8%" width="116%" height="130%">
+              <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#6b5a45" flood-opacity="0.18"/>
+            </filter>
+            <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+              <feGaussianBlur stdDeviation="7" result="b"/>
+              <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+          <rect x="0" y="0" width="1200" height="760" fill="#fbf5ea"/>
+          <rect x="0" y="0" width="1200" height="760" fill="url(#grid)"/>
+          <g id="wiresLayer"></g>
+          <g id="partsLayer"></g>
+          <g id="drawLayer"></g>
+        </svg>
+      </div>
+
+      <section class="info-grid">
+        <div class="card">
+          <h3>Pinout de la placa</h3>
+          <p class="card-hint" id="pinHelp">Toca un GPIO para ponerlo en HIGH o LOW.</p>
+          <div id="pinoutTable" class="pinout"></div>
+        </div>
+        <div class="card">
+          <h3>Inspector</h3>
+          <div id="inspector" class="inspector">Selecciona un componente para ver sus pines y ajustar sus valores.</div>
+        </div>
+        <div class="card">
+          <h3>Lista de conexiones</h3>
+          <div id="netList" class="netlist">Aún no hay cables.</div>
+        </div>
+      </section>
+
+      <section class="check-panel">
+        <header class="check-head">
+          <div>
+            <h2>Comprobación del circuito</h2>
+            <p class="sub" id="checkSummary">Coloca la placa y añade un componente para empezar.</p>
+          </div>
+          <div class="top-actions">
+            <button id="btnRun" class="primary">▶ Comprobar</button>
+            <button id="btnStop" class="secondary">■ Detener</button>
+          </div>
+        </header>
+        <div class="check-grid">
+          <div>
+            <h3>GPIO y entradas</h3>
+            <div id="gpioControls" class="controls">Sin GPIO conectados.</div>
+            <div id="inputControls" class="controls"></div>
+          </div>
+          <div>
+            <h3>Avisos</h3>
+            <div id="warningsList" class="list">Sin avisos todavía.</div>
+          </div>
+          <div>
+            <h3>Lecturas</h3>
+            <div id="readingsList" class="list">Sin lecturas analógicas.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="./builder.js"></script>
+</body>
+</html>

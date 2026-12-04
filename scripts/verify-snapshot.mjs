@@ -48,6 +48,14 @@ assert.equal(customize(stage.path, stageJS), stageJS, "Stage adapter is not idem
 assert.equal(customize("index.html", html), html, "HTML adapter is not idempotent");
 for (const file of ["index.js", "lessons.js", "scenes.js", "schematics.js",
   "simulations.js", "styles.css"]) assert((await readFile(`site/library/${file}`, "utf8")).length > 100);
+const builderHtml = await readFile("site/builder.html", "utf8");
+assert(builderHtml.includes('src="./builder.js"'), "Circuit builder entry missing");
+assert(builderHtml.includes('id="board"') && builderHtml.includes('id="partsPalette"'),
+  "Circuit builder controls missing");
+assert(html.includes('href="./builder.html"'), "Circuit builder link missing from the app");
+for (const file of ["builder.js", "builder-model.js", "builder.css"]) {
+  assert((await readFile(`site/${file}`, "utf8")).length > 100, `Missing builder asset ${file}`);
+}
 const robots = await readFile("site/robots.txt", "utf8");
 assert(robots.includes(`Sitemap: ${snapshot.destination}sitemap.xml`));
 assert(robots.includes("Allow: /Ensy-estudio-Sp32-G.R.G/"));

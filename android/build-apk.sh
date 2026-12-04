@@ -33,8 +33,8 @@ WWW=app/src/main/assets/www
 OUT=app/build/outputs/apk/debug
 APP_ID=com.gabrielrodriguezgonzalez.ensyestudiosp32
 APP_LABEL="Ensy estudio Sp32 G.R.G"
-VERSION_CODE=1
-VERSION_NAME=1.0.0
+VERSION_CODE=2
+VERSION_NAME=1.1.0
 MIN_SDK=24
 TARGET_SDK=37
 
