@@ -10,6 +10,10 @@
 >
 > **Repositorio:** <https://github.com/gabrielrodriguezgonzalez/Ensy-estudio-Sp32-G.R.G>
 >
+> **APK v1.1.0 (archivo en el repo):** <https://gabrielrodriguezgonzalez.github.io/Ensy-estudio-Sp32-G.R.G/apk/Ensy-estudio-Sp32-G.R.G-v1.1.0.apk>
+>
+> **Release APK:** <https://github.com/gabrielrodriguezgonzalez/Ensy-estudio-Sp32-G.R.G/releases/tag/v1.1.0>
+>
 > **Proyecto vinculado:** <https://gabrielrodriguezgonzalez.github.io/Sp32-Studio-G.R.G/>
 
 ## ¿Qué incluye?
