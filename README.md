@@ -1,0 +1,60 @@
+# Ensy estudio Sp32 G.R.G
+
+**Simulador de aprendizaje ESP32 / ESP32-S3 / ESP8266: 27 lecciones 3D, esquemas, código y monitor serie. PWA instalable + APK Android. Proyecto vinculado a [Sp32 Studio G.R.G](https://github.com/gabrielrodriguezgonzalez/Sp32-Studio-G.R.G).**
+
+[![Abrir la PWA](https://img.shields.io/badge/abrir_la_PWA-gh--pages-1f6feb?style=for-the-badge)](https://gabrielrodriguezgonzalez.github.io/Ensy-estudio-Sp32-G.R.G/)
+[![Descargar APK](https://img.shields.io/badge/descargar-APK-2ea44f?style=for-the-badge)](https://github.com/gabrielrodriguezgonzalez/Ensy-estudio-Sp32-G.R.G/releases/latest)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-1f6feb?style=for-the-badge)](LICENSE)
+
+> **Web/PWA:** <https://gabrielrodriguezgonzalez.github.io/Ensy-estudio-Sp32-G.R.G/>
+>
+> **Repositorio:** <https://github.com/gabrielrodriguezgonzalez/Ensy-estudio-Sp32-G.R.G>
+>
+> **Proyecto vinculado:** <https://gabrielrodriguezgonzalez.github.io/Sp32-Studio-G.R.G/>
+
+## ¿Qué incluye?
+
+- **27 lecciones interactivas**: 20 lecciones originales del curso ESP32 + 7 lecciones ampliadas (BME280, MQTT, batería/sueño profundo, microSD y domótica).
+- **Placa 3D interactiva**: arrastra o usa WASD/Q/E/rueda para explorar; haz clic en componentes para inspeccionarlos.
+- **Cableado y esquemas** por lección, con notas de seguridad.
+- **Editor de código Arduino** con botón *Run* y monitor serie simulado.
+- **Selector de placa**: ESP32 DevKit, ESP32-S3 y ESP8266 NodeMCU (ficha y enlace al laboratorio ESP32-S3 de Sp32 Studio).
+- **21 idiomas**, progreso guardado localmente y diseño adaptable a móvil.
+- **PWA instalable** con service worker para uso offline.
+- **APK Android** WebView que sirve la PWA desde assets, sin depender de internet.
+
+## Alcance del simulador (importante)
+
+No es un emulador de firmware ni controla hardware real. El botón *Run* interpreta un subconjunto de órdenes Arduino en el navegador y actualiza una representación visual del montaje: `digitalWrite`, `analogRead`, `delay`, `tone`, etc. El código C++ de ejemplo se muestra para aprender, pero **no se compila ni se sube a una placa**. Para Wi-Fi, Bluetooth, RFID o sonido reales se necesita hardware físico.
+
+## Desarrollo (PWA)
+
+El sitio es estático, no requiere `build`:
+
+```sh
+npm test
+npm start   # http://127.0.0.1:8080/
+```
+
+Para probar en el teléfono, abre la PWA publicada e instálala desde el navegador (Chrome/Edge: *Instalar aplicación*; Safari: *Compartir → Añadir a pantalla de inicio*).
+
+## APK Android
+
+```sh
+# En este dispositivo (Android SDK dentro del contenedor Ubuntu):
+cd android
+./build-apk.sh
+# Resultado: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+El script copia `site/` en `android/app/src/main/assets/www`, compila con `aapt2 + javac + d8 + apksigner` y firma con la clave de debug. `applicationId`: `com.gabrielrodriguezgonzalez.ensyestudiosp32`.
+
+También hay wrapper Gradle en `android/` (`./gradlew assembleDebug`) si se ejecuta en un entorno con Android SDK y red para descargar plugins.
+
+## Despliegue
+
+Cada push a `main` ejecuta `.github/workflows/pages.yml`: verifica el snapshot y publica `site/` en GitHub Pages. Las lecciones adicionales viven en `site/library/`; las adaptaciones al bundle original están en `scripts/apply-customizations.mjs` con comprobaciones de idempotencia.
+
+## Licencia y avisos
+
+MIT. Consulta [LICENSE](LICENSE). Los avisos de licencias de terceros (fuentes y three.js) están en `site/notices/`.

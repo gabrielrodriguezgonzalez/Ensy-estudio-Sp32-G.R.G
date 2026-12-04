@@ -1,0 +1,132 @@
+/* Publication-specific polish; keep original text sizing and interaction areas. */
+.brand-logo {
+  width: 74px;
+  height: 59px;
+}
+
+.side-nav svg {
+  width: 26px;
+  height: 26px;
+}
+
+.features li {
+  gap: 18px;
+}
+
+.feature-icon {
+  width: 42px;
+  height: 40px;
+}
+
+.feature-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.lesson {
+  width: calc(var(--w) * 1px - var(--tw) * .18px);
+}
+
+.lesson-thumb {
+  width: calc(var(--tw) * .82px);
+  height: 64px;
+}
+
+html.compact .brand-logo {
+  width: 40px;
+  height: 32px;
+}
+
+html.compact .side-nav a svg {
+  width: 21px;
+  height: 21px;
+}
+
+html.compact .features li {
+  gap: 14px;
+}
+
+html.compact .feature-icon {
+  width: 38px;
+  height: 36px;
+}
+
+html.compact .feature-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+html.compact .lesson {
+  width: calc(var(--w) * .8px - var(--tw) * .12px);
+}
+
+html.compact .lesson-thumb {
+  width: calc(var(--tw) * .68px);
+  height: 54px;
+}
+
+html.compact .viewbar button,
+html.compact .lesson-step {
+  width: 44px;
+  height: 44px;
+  touch-action: manipulation;
+}
+
+html.compact .lesson-list {
+  margin-inline: 48px;
+}
+
+html.compact .lesson-step {
+  bottom: 15px;
+}
+
+@media (width <= 600px) and (orientation: portrait) {
+  html.compact .side-nav li {
+    flex: 1;
+    min-width: 0;
+  }
+
+  html.compact .side-nav a {
+    width: 100%;
+    min-width: 44px;
+  }
+}
+
+@media (orientation: landscape) and (height <= 600px) {
+  html.compact .brand-logo {
+    width: 32px;
+    height: 26px;
+  }
+}
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  transform: translateY(-200%);
+  opacity: 0;
+  pointer-events: none;
+  padding: 12px 18px;
+  color: #fffaf3;
+  background: #29364a;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.skip-link:focus {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+  outline: 3px solid #ffb340;
+}
+
+/* Ensy estudio Sp32 G.R.G rebrand + board selector */
+.brand-text h1{letter-spacing:.01em}
+.board-select{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.board-select-label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6b5d4d}
+#board-model-select{appearance:none;-webkit-appearance:none;border:1.5px solid #d8cabb;background:#fffaf2;color:#3f3428;border-radius:999px;padding:7px 34px 7px 12px;font:600 13px/1.2 Barlow,system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 0 rgba(63,52,40,.06);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b5d4d' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+#board-model-select:focus{outline:2px solid #b88b5a;outline-offset:2px}
+.board-note{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:#f3eadc;border:1px solid #e3d6c4;color:#5a4d3f;font:500 12px/1.45 Barlow,system-ui,sans-serif}
+.board-note b{color:#3f3428}
+.credit-link-studio .credit-x{fill:none;stroke:currentColor}
+.app-foot .credit-link-studio{justify-content:center}
+@media (max-width: 900px){.board-select{margin-top:8px} #board-model-select{max-width:100%;font-size:12px}}

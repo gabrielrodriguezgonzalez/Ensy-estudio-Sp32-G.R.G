@@ -1,0 +1,4 @@
+# Project-scoped discovery file; only /robots.txt at the host root controls crawling.
+User-agent: *
+Allow: /Ensy-estudio-Sp32-G.R.G/
+Sitemap: https://gabrielrodriguezgonzalez.github.io/Ensy-estudio-Sp32-G.R.G/sitemap.xml
