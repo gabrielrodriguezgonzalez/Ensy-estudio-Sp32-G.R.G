@@ -92,13 +92,20 @@ public class MainActivity extends Activity {
     }
 
     private void registerBackCallback() {
-        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                () -> {
-                    if (!goBack()) {
-                        finish();
-                    }
-                });
+        // Isolated in its own class so older Android versions never load the API 33 type.
+        Api33Back.register(this);
+    }
+
+    private static final class Api33Back {
+        static void register(MainActivity activity) {
+            activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    () -> {
+                        if (!activity.goBack()) {
+                            activity.finish();
+                        }
+                    });
+        }
     }
 
     private void openOutside(Uri uri) {
