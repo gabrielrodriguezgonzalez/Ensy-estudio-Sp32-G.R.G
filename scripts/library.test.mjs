@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createModel, recordsToCSV, LOG_KEY, MAX_RECORDS } from "../site/library/simulations.js";
 import { newLessons } from "../site/library/lessons.js";
 import { renderLibrarySchematic } from "../site/library/schematics.js";
+import { readFileSync } from "node:fs";
 
 function fixture(kind, overrides = {}, storage) {
   const lesson = newLessons.find(lesson => lesson.id === kind);
@@ -260,4 +261,22 @@ test("motor speed and direction update rpm and current without driving a GPIO", 
   assert.equal(model.state.phase, "coasting");
   model.stop();
   assert.equal(model.state.phase, "stopped");
+});
+
+test("library scenes only wire board pins that exist on the ESP32", () => {
+  // Pin keys exposed by the 3D stage (kit pin resolver). "5V" is not one of
+  // them: the DevKit 5 V input is labelled VIN.
+  const valid = new Set([
+    "EN", "G36", "G39", "G34", "G35", "G32", "G33", "G25", "G26", "G27",
+    "G14", "G12", "G13", "GND2", "VIN", "G23", "G22", "TX", "RX", "G21",
+    "G19", "G18", "G5", "G17", "G16", "G4", "G2", "G15", "GND", "3V3",
+  ]);
+  const source = readFileSync(new URL("../site/library/scenes.js", import.meta.url), "utf8");
+  const used = [];
+  for (const match of source.matchAll(/connections\("[^"]*",\s*[^,]+,\s*\[(.*?)\]\)/gs)) {
+    for (const pin of match[1].matchAll(/\["([^"]+)"/g)) used.push(pin[1]);
+  }
+  for (const match of source.matchAll(/wire\("[^"]*",\s*"([^"]+)"/g)) used.push(match[1]);
+  assert.ok(used.length > 40, "scene wiring was found");
+  assert.deepEqual([...new Set(used.filter(pin => !valid.has(pin)))].sort(), []);
 });

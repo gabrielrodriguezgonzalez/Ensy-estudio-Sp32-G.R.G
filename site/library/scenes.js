@@ -354,10 +354,10 @@ export function registerLibraryScenes(registry, views, three) {
     at("gas-alert", gasLedAt, () => indicator("Gas alarm LED",
       "Small local red indicator. It clears below the release threshold.", "#eb573f")),
     ...connections("gas-sensor", gasAt, [
-      ["5V", colors.red], ["GND", colors.ground], ["G34", colors.green],
+      ["VIN", colors.red], ["GND", colors.ground], ["G34", colors.green],
     ]),
     ...connections("gas-buzzer", buzzerAt, [
-      ["5V", colors.red], ["G25", colors.orange], ["GND", colors.ground],
+      ["VIN", colors.red], ["G25", colors.orange], ["GND", colors.ground],
     ]),
     ...connections("gas-led", gasLedAt, [["G26", colors.orange], ["GND2", colors.ground]]),
   ] };
@@ -423,7 +423,7 @@ export function registerLibraryScenes(registry, views, three) {
       ["3V3", colors.red], ["G34", colors.green], ["GND", colors.ground],
     ]),
     ...connections("soil-relay", relayAt, [
-      ["G26", colors.orange], ["GND", colors.ground], ["5V", colors.red],
+      ["G26", colors.orange], ["GND", colors.ground], ["VIN", colors.red],
     ]),
     wire("soil-pump-power", point(relayAt, 8, 3, -12), point(pumpAt, 8, 5, 5), colors.red, { arch: 14 }),
     wire("soil-pump-ground", point(relayAt, 12, 2, -12), point(pumpAt, 10, 2, -4), colors.ground, { arch: 10 }),
@@ -456,10 +456,10 @@ export function registerLibraryScenes(registry, views, three) {
       "Software preview only; no physical LED strip is connected.",
       ["NEOPIXEL", "Run to light"], 39, 31)),
     ...connections("neopixel-strip", stripAt, [
-      ["G5", colors.green], ["5V", colors.red], ["GND", colors.ground],
+      ["G5", colors.green], ["VIN", colors.red], ["GND", colors.ground],
     ]),
     ...connections("neopixel-supply", stripSupplyAt, [
-      ["5V", colors.red], ["GND", colors.ground],
+      ["VIN", colors.red], ["GND", colors.ground],
     ]),
   ] };
 
