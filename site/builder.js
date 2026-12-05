@@ -1095,6 +1095,12 @@ function updatePinch() {
   renderBoard();
 }
 
+// Safari/WebView can reject pointer capture for synthetic or already-released
+// pointers; it must never abort the drag/orbit handler.
+function capturePointer(id) {
+  try { dom.svg.setPointerCapture?.(id); } catch { /* ignore */ }
+}
+
 dom.svg.addEventListener("pointerdown", (event) => {
   if (event.pointerType === "mouse" && event.button !== 0) return;
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1135,7 +1141,7 @@ dom.svg.addEventListener("pointerdown", (event) => {
     if (node && TYPES[node.type].kind !== "board" && state.tool === "select") {
       state.drag = { id, dx: point.x - node.x, dy: point.y - node.y, moved: false };
       gesture = { kind: "drag", startX: event.clientX, startY: event.clientY, moved: 0 };
-      dom.svg.setPointerCapture?.(event.pointerId);
+      capturePointer(event.pointerId);
       event.preventDefault();
     }
     return;
@@ -1165,7 +1171,7 @@ dom.svg.addEventListener("pointerdown", (event) => {
     tilt: state.view.tilt,
     moved: 0,
   };
-  dom.svg.setPointerCapture?.(event.pointerId);
+  capturePointer(event.pointerId);
 });
 
 dom.svg.addEventListener("pointermove", (event) => {
