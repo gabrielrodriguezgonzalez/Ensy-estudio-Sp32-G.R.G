@@ -50,7 +50,7 @@ for (const file of ["index.js", "lessons.js", "scenes.js", "schematics.js",
   "simulations.js", "styles.css"]) assert((await readFile(`site/library/${file}`, "utf8")).length > 100);
 const builderHtml = await readFile("site/builder.html", "utf8");
 assert(builderHtml.includes('src="./builder.js"'), "Circuit builder entry missing");
-assert(builderHtml.includes('id="board"') && builderHtml.includes('id="partsPalette"'),
+assert(builderHtml.includes('id="board-canvas"') && builderHtml.includes('id="partsPalette"'),
   "Circuit builder controls missing");
 assert(html.includes('href="./builder.html"'), "Circuit builder link missing from the app");
 for (const file of ["builder.js", "builder-model.js", "builder.css"]) {

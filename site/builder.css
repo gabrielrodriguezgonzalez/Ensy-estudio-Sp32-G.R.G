@@ -88,11 +88,11 @@ h1 { font: 800 clamp(24px, 3vw, 36px)/1.05 Barlow, sans-serif; margin: 0; }
 .view-actions button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .view-sep { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
 .board-stage { position: relative; }
-#board { display: block; width: 100%; height: auto; aspect-ratio: 1180 / 760; touch-action: none; outline: none; background: radial-gradient(80% 70% at 50% 45%, #fdf9f2, #f7efe2); user-select: none; }
-#board:focus-visible { outline: 3px solid var(--accent2); outline-offset: -3px; }
-#board.placing { cursor: crosshair; }
-#board.orbit { cursor: grab; }
-#board.orbit:active { cursor: grabbing; }
+#board-canvas { display: block; width: 100%; height: auto; aspect-ratio: 1180 / 760; touch-action: none; outline: none; background: radial-gradient(80% 70% at 50% 45%, #fdf9f2, #f7efe2); user-select: none; }
+#board-canvas:focus-visible { outline: 3px solid var(--accent2); outline-offset: -3px; }
+#board-canvas.placing { cursor: crosshair; }
+#board-canvas.orbit { cursor: grab; }
+#board-canvas.orbit:active { cursor: grabbing; }
 .stage-hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 5px 10px; border-radius: 999px; background: #fffaf2db; border: 1px solid var(--line); font: 600 10.5px/1.2 Barlow, sans-serif; color: var(--muted); pointer-events: none; white-space: nowrap; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; }
 .stage-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; background: #fffdf8; }
 .stage-legend span { display: inline-flex; align-items: center; gap: 5px; }
@@ -278,7 +278,7 @@ h1 { font: 800 clamp(24px, 3vw, 36px)/1.05 Barlow, sans-serif; margin: 0; }
   .view-actions button { flex: 1; max-width: 52px; width: auto; height: 36px; }
   .view-sep { display: none; }
   .board-stage { min-height: 300px; }
-  #board { aspect-ratio: auto; height: clamp(320px, 52vh, 480px); }
+  #board-canvas { aspect-ratio: auto; height: clamp(320px, 52vh, 480px); }
   .stage-hint { display: none; }
   .stage-legend { font-size: 10px; gap: 4px 10px; padding: 6px 10px; }
   .info-grid, .check-grid { grid-template-columns: 1fr; }
@@ -307,14 +307,12 @@ h1 { font: 800 clamp(24px, 3vw, 36px)/1.05 Barlow, sans-serif; margin: 0; }
   .sheet-grid { grid-template-columns: 1fr; }
 }
 @media (orientation: landscape) and (max-height: 540px) {
-  #board { height: 78vh; }
+  #board-canvas { height: 78vh; }
   .modal { align-items: center; }
   .modal-card { max-height: 94vh; }
 }
 
 /* Añadidos del visor 3D -------------------------------------------------- */
-#board text { user-select: none; }
-#board .svg-part { cursor: pointer; }
 .pin-toast {
   position: absolute;
   top: 10px;

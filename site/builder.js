@@ -2,6 +2,8 @@ import {
   BOARDS, TYPES, TEMPLATES, newDoc, add, wire, pinPosition, nodeBounds,
   normalizeDoc, simulate, pinInfo, componentHelp, roleLabel,
 } from "./builder-model.js";
+import * as THREE from "./assets/three.module.js";
+import { OrbitControls } from "./assets/OrbitControls.js";
 
 const $ = (id) => document.getElementById(id);
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -130,11 +132,7 @@ let history = [];
 let historyIndex = -1;
 
 const dom = {
-  svg: $("board"),
-  ground: $("groundLayer"),
-  wires: $("wiresLayer"),
-  parts: $("partsLayer"),
-  draw: $("drawLayer"),
+  canvas: $("board-canvas"),
   stage: $("boardStage"),
   boardSelect: $("boardSelect"),
   boardHint: $("boardHint"),
@@ -311,74 +309,446 @@ function runSimulation(showMessage = false) {
 }
 
 /* -------------------------------------------------------------------------
-   Proyección 3D
+   Visor 3D con Three.js (mismos controles que las lecciones)
    ------------------------------------------------------------------------- */
 
-function pxScale() {
-  const rect = dom.svg.getBoundingClientRect();
-  return Math.min(rect.width / W, rect.height / H) || 1;
+const SCALE = 0.12;
+const GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const BOARD_TINT = { esp32: 0x244a4f, esp32s3: 0x2a4249, esp8266: 0x21463f, arduino: 0x1d7787 };
+
+let scene = null, camera = null, renderer = null, controls = null;
+const nodeGroups = new Map();
+const pinObjects = new Map();
+const wireObjects = new Map();
+const labelSprites = [];
+const labelCache = new Map();
+let pendingLine = null;
+let selectionRing = null;
+let raycaster = null;
+let toastEl = null;
+let toastTimer = null;
+const pointers = new Map();
+let dragState = null;
+let tapStart = null;
+const tmpVec = new THREE.Vector3();
+
+function sceneX(px) { return (px - WORLD_W / 2) * SCALE; }
+function sceneZ(py) { return (py - WORLD_H / 2) * SCALE; }
+function screenX(px) { return px / SCALE + WORLD_W / 2; }
+function screenY(py) { return py / SCALE + WORLD_H / 2; }
+
+function initThree() {
+  const canvas = dom.canvas;
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  if ("outputColorSpace" in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xfbf5ea);
+  camera = new THREE.PerspectiveCamera(42, 1, 0.5, 4000);
+  camera.position.set(0, 46, 58);
+  raycaster = new THREE.Raycaster();
+
+  controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.09;
+  controls.screenSpacePanning = false;
+  controls.minDistance = 8;
+  controls.maxDistance = 420;
+  controls.minPolarAngle = 0.12;
+  controls.maxPolarAngle = Math.PI * 0.46;
+  controls.target.set(0, 0, 0);
+  controls.update();
+
+  scene.add(new THREE.AmbientLight(0xffffff, 1.05));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c9b4, 0.75));
+  const key = new THREE.DirectionalLight(0xffffff, 1.35);
+  key.position.set(40, 90, 55);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xffe7c9, 0.65);
+  fill.position.set(-60, 40, -45);
+  scene.add(fill);
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(620, 440),
+    new THREE.MeshStandardMaterial({ color: 0xf3e9d8, roughness: 1, metalness: 0 }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.4;
+  scene.add(ground);
+  const grid = new THREE.GridHelper(320, 32, 0xdfcfb4, 0xecdfcb);
+  grid.position.y = -0.32;
+  scene.add(grid);
+
+  selectionRing = new THREE.Mesh(
+    new THREE.RingGeometry(1, 1.16, 44),
+    new THREE.MeshBasicMaterial({ color: 0xd98424, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+  );
+  selectionRing.rotation.x = -Math.PI / 2;
+  selectionRing.position.y = -0.25;
+  selectionRing.visible = false;
+  scene.add(selectionRing);
+
+  window.addEventListener("resize", onResize);
+  onResize();
+  animate();
 }
 
-function toViewBox(clientX, clientY) {
-  const rect = dom.svg.getBoundingClientRect();
-  const scale = Math.min(rect.width / W, rect.height / H) || 1;
-  const ox = (rect.width - W * scale) / 2;
-  const oy = (rect.height - H * scale) / 2;
-  return {
-    x: (clientX - rect.left - ox) / scale,
-    y: (clientY - rect.top - oy) / scale,
-  };
+function onResize() {
+  if (!renderer) return;
+  const canvas = dom.canvas;
+  const w = canvas.clientWidth || 800;
+  const h = canvas.clientHeight || 500;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
 }
 
-function project(wx, wy, wz = 0) {
-  const view = state.view;
-  const dx = wx - view.cx, dy = wy - view.cy;
-  const cos = Math.cos(view.yaw), sin = Math.sin(view.yaw);
-  const rx = dx * cos - dy * sin;
-  const ry = dx * sin + dy * cos;
-  const scale = view.scale * view.zoom;
-  return {
-    x: W / 2 + view.panX + rx * scale,
-    y: H / 2 + view.panY + (ry * view.tilt - wz * 0.98) * scale,
-  };
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
 }
 
-function unproject(sx, sy) {
-  const view = state.view;
-  const scale = view.scale * view.zoom || 1;
-  const u = (sx - W / 2 - view.panX) / scale;
-  const v = (sy - H / 2 - view.panY) / scale / view.tilt;
-  const cos = Math.cos(view.yaw), sin = Math.sin(view.yaw);
-  return {
-    x: view.cx + u * cos + v * sin,
-    y: view.cy - u * sin + v * cos,
-  };
+function disposeObject(root) {
+  root.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose();
+    const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+    for (const mat of mats) {
+      if (mat.userData?.shared) continue;
+      if (mat.map) mat.map.dispose();
+      mat.dispose();
+    }
+  });
 }
 
-function worldFromEvent(event) {
-  const point = toViewBox(event.clientX, event.clientY);
-  return unproject(point.x, point.y);
+function clearView() {
+  for (const group of nodeGroups.values()) {
+    scene.remove(group);
+    disposeObject(group);
+  }
+  nodeGroups.clear();
+  pinObjects.clear();
+  for (const line of wireObjects.values()) {
+    scene.remove(line);
+    disposeObject(line);
+  }
+  wireObjects.clear();
+  labelSprites.length = 0;
+  if (pendingLine) {
+    scene.remove(pendingLine);
+    disposeObject(pendingLine);
+    pendingLine = null;
+  }
+  if (selectionRing) selectionRing.visible = false;
 }
+
+function addBox(parent, color, wpx, hpx, dpx, cx = 0, cy = 0, cz = 0, opts = {}) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(wpx * SCALE, hpx * SCALE, dpx * SCALE),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0.12, ...opts }),
+  );
+  mesh.position.set(cx * SCALE, cy * SCALE, cz * SCALE);
+  parent.add(mesh);
+  return mesh;
+}
+
+function addCylinder(parent, color, rpx, hpx, cx, cy, cz, axis = "y", opts = {}) {
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(rpx * SCALE, rpx * SCALE, hpx * SCALE, 22),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.18, ...opts }),
+  );
+  if (axis === "x") mesh.rotation.z = Math.PI / 2;
+  if (axis === "z") mesh.rotation.x = Math.PI / 2;
+  mesh.position.set(cx * SCALE, cy * SCALE, cz * SCALE);
+  parent.add(mesh);
+  return mesh;
+}
+
+function labelMaterial(text, color) {
+  const key = `${color}|${text}`;
+  const cached = labelCache.get(key);
+  if (cached) return cached;
+  const font = 46, pad = 10;
+  const measure = document.createElement("canvas").getContext("2d");
+  measure.font = `600 ${font}px Barlow, system-ui, sans-serif`;
+  const width = Math.max(font, Math.ceil(measure.measureText(text).width) + pad * 2);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = font + pad * 2;
+  const ctx = canvas.getContext("2d");
+  ctx.font = `600 ${font}px Barlow, system-ui, sans-serif`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  ctx.fillStyle = color;
+  ctx.fillText(text, width / 2, canvas.height / 2);
+  const texture = new THREE.CanvasTexture(canvas);
+  if ("colorSpace" in texture) texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+  material.userData.shared = true;
+  const entry = { material, aspect: width / canvas.height };
+  labelCache.set(key, entry);
+  return entry;
+}
+
+function addTextSprite(parent, text, color, x, y, z, height = 0.85) {
+  const entry = labelMaterial(text, color);
+  const sprite = new THREE.Sprite(entry.material);
+  sprite.scale.set(height * entry.aspect, height, 1);
+  sprite.position.set(x, y, z);
+  sprite.visible = state.labels;
+  parent.add(sprite);
+  labelSprites.push(sprite);
+  return sprite;
+}
+
+function addNodeBoxes(group, node, def) {
+  const w = def.w, h = def.h;
+  if (def.kind === "board") {
+    const tint = BOARD_TINT[node.type] || 0x244a4f;
+    addBox(group, tint, w, 11, h, 0, 5.5, 0, { metalness: 0.22, roughness: 0.7 });
+    addBox(group, 0x1a363a, w - 8, 2, h - 8, 0, 11.4, 0);
+    addBox(group, 0x74858c, 62, 7, 44, -w * 0.08, 15.5, -h * 0.12);
+    addBox(group, 0xd7dde0, 46, 9, 20, 0, 15.5, h / 2 - 12);
+    addBox(group, 0x2c3a3f, 26, 4, 12, 0, 14, h / 2 - 26);
+    addBox(group, 0xc9a227, 10, 4, 10, w / 2 - 18, 14, -h / 2 + 20);
+    addTextSprite(group, def.label, "#f6efe3", 0, 19 * SCALE + 1.4, 0, 1.1);
+    return;
+  }
+
+  const type = node.type;
+  const z = PART_HEIGHT[type] || 12;
+  switch (type) {
+    case "led": {
+      const color = new THREE.Color(LED_HEX[node.props?.color] || LED_HEX.red).getHex();
+      const on = Boolean(state.sim?.leds?.get(node.id)?.on);
+      addBox(group, 0x3a3530, w * 0.5, 4, h * 0.5, 0, 2, 0);
+      addCylinder(group, color, Math.min(w, h) / 2 - 5, z, 0, z / 2 + 3, 0, "y", {
+        emissive: color, emissiveIntensity: on ? 1.2 : 0.18, roughness: 0.25,
+      });
+      break;
+    }
+    case "rgb":
+      addBox(group, 0x2c2c30, w * 0.55, 4, h * 0.55, 0, 2, 0);
+      addCylinder(group, 0xefe6d6, Math.min(w, h) / 2 - 4, z, 0, z / 2 + 3, 0);
+      break;
+    case "resistor":
+      addCylinder(group, 0xdcc9a4, Math.max(5, h / 2 - 3), w - 8, 0, 7, 0, "x");
+      addBox(group, 0x8d795a, 10, 3, 3, w * 0.22, 7, 0);
+      addBox(group, 0x8d795a, 10, 3, 3, -w * 0.22, 7, 0);
+      break;
+    case "button":
+      addBox(group, 0xd2c3a8, w, z - 3, h, 0, (z - 3) / 2, 0);
+      addCylinder(group, 0x8b7454, Math.min(w, h) / 3, 4, 0, z + 1, 0);
+      break;
+    case "buzzer":
+      addCylinder(group, 0x33363b, Math.min(w, h) / 2 - 2, z, 0, z / 2, 0);
+      addCylinder(group, 0x6a7077, 5, 1, 0, z + 0.5, 0);
+      break;
+    case "ldr":
+      addBox(group, 0xe9ddc2, w, z, h, 0, z / 2, 0);
+      addCylinder(group, 0xc9b98f, 7, 1, 0, z + 0.4, 0);
+      break;
+    case "pir":
+      addBox(group, 0xe4dac7, w, z - 4, h, 0, (z - 4) / 2, 0);
+      addCylinder(group, 0xf7f2e7, 15, 5, 0, z - 1, 0, "y");
+      break;
+    case "servo":
+      addBox(group, 0x3f6ea4, w, z - 6, h * 0.62, 0, (z - 6) / 2, h * 0.16);
+      addCylinder(group, 0xdfe5e8, 11, 5, 0, z - 1, -h * 0.12);
+      addBox(group, 0xe8edf0, 30, 3, 5, 0, z + 1.5, -h * 0.2);
+      break;
+    case "pot":
+      addBox(group, 0xb2a184, w, z - 5, h, 0, (z - 5) / 2, 0);
+      addCylinder(group, 0xe9dfca, 13, 5, 0, z - 0.5, 0);
+      break;
+    case "oled":
+      addBox(group, 0x2b363d, w, 5, h, 0, 2.5, 0);
+      addBox(group, 0x11282f, w - 14, 1.4, h - 26, 0, 5.4, -4);
+      break;
+    case "diode":
+      addBox(group, 0x2a2a2e, w, z, h * 0.55, 0, z / 2, 0);
+      addBox(group, 0xbfc4c7, 6, z + 1, h * 0.55, w * 0.36, z / 2, 0);
+      break;
+    case "capacitor":
+      addCylinder(group, 0x2f5b93, Math.min(w, h) / 2 - 3, z, 0, z / 2, 0);
+      addCylinder(group, 0xd9dee2, Math.min(w, h) / 2 - 5, 1, 0, z + 0.5, 0);
+      break;
+    case "transistor":
+      addBox(group, 0x2f2f34, w * 0.62, z, h * 0.62, 0, z / 2, 0);
+      addBox(group, 0xa9b0b4, 3, 8, 2, -w * 0.18, z / 2, 0);
+      addBox(group, 0xa9b0b4, 3, 8, 2, 0, z / 2, 0);
+      addBox(group, 0xa9b0b4, 3, 8, 2, w * 0.18, z / 2, 0);
+      break;
+    case "relay":
+      addBox(group, 0x2a589a, w, z - 5, h, 0, (z - 5) / 2, 0);
+      addBox(group, 0x3d74c4, w - 18, 8, h - 16, 0, z - 5 + 4, 0);
+      break;
+    case "dht":
+      addBox(group, 0x3a689e, w, z, h, 0, z / 2, 0);
+      addBox(group, 0x7fa3c7, w - 10, 2, h - 18, 0, z + 0.5, 0);
+      break;
+    case "ultrasonic":
+      addBox(group, 0x2a5f8c, w, 8, h, 0, 4, 0);
+      addCylinder(group, 0xc7d0d5, 12, 7, -w / 2 + 18, 10, 0);
+      addCylinder(group, 0xc7d0d5, 12, 7, w / 2 - 18, 10, 0);
+      break;
+    case "gas":
+      addBox(group, 0x2b517a, w, z - 5, h, 0, (z - 5) / 2, 0);
+      addCylinder(group, 0x8d979b, 16, 6, 0, z - 1, 0);
+      break;
+    case "soil":
+      addBox(group, 0x356347, w, z, h, 0, z / 2, 0);
+      addBox(group, 0x7a8b70, w * 0.5, 2, h * 0.4, 0, z + 0.5, 0);
+      break;
+    case "neopixel":
+      addBox(group, 0x242428, w, z, h, 0, z / 2, 0);
+      addBox(group, 0x5e646b, w - 10, 1, h - 10, 0, z + 0.4, 0);
+      break;
+    default:
+      addBox(group, 0xd9c9ad, w, z, h, 0, z / 2, 0);
+  }
+  addTextSprite(group, def.label, "#4a3c2d", 0, (z + 8) * SCALE, -(h / 2 + 8) * SCALE, 0.8);
+}
+
+function addNodePins(group, node, def) {
+  const top = def.kind === "board" ? 13 : (PART_HEIGHT[node.type] || 12) + 2;
+  for (const pin of def.pins) {
+    const color = new THREE.Color(roleColor(pin.role)).getHex();
+    const dot = new THREE.Mesh(
+      new THREE.SphereGeometry((def.kind === "board" ? 2.6 : 2.2) * SCALE, 12, 10),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.35, emissive: color, emissiveIntensity: 0.28 }),
+    );
+    dot.position.set((pin.x - def.w / 2) * SCALE, top * SCALE, (pin.y - def.h / 2) * SCALE);
+    dot.userData.nodeId = node.id;
+    dot.userData.pinId = pin.id;
+    group.add(dot);
+    pinObjects.set(`${node.id}:${pin.id}`, dot);
+    if (state.labels) {
+      addTextSprite(group, pin.label, "#5c4a33", dot.position.x, dot.position.y + 1.05, dot.position.z, 0.46);
+    }
+  }
+}
+
+function renderBoard() {
+  if (!scene) return;
+  clearView();
+  if (!state.doc) return;
+
+  const nodes = [...state.doc.nodes].sort((a, b) => {
+    const ab = TYPES[a.type]?.kind === "board" ? 0 : 1;
+    const bb = TYPES[b.type]?.kind === "board" ? 0 : 1;
+    return ab - bb;
+  });
+
+  for (const node of nodes) {
+    const def = TYPES[node.type];
+    if (!def) continue;
+    const group = new THREE.Group();
+    group.userData.nodeId = node.id;
+    group.position.set(sceneX(node.x + def.w / 2), 0, sceneZ(node.y + def.h / 2));
+    group.rotation.y = -((Number(node.rot) || 0) * Math.PI / 180);
+    addNodeBoxes(group, node, def);
+    addNodePins(group, node, def);
+    scene.add(group);
+    nodeGroups.set(node.id, group);
+  }
+
+  renderWires();
+  updateSelectionRing();
+}
+
+function wireColorOf(item) {
+  if (item.color) return item.color;
+  const root = state.sim?.terminalNets.get(terminalKey(item.a.node, item.a.pin));
+  return (root != null && state.sim?.netColors.get(root)) || "#8c7a64";
+}
+
+function renderWires() {
+  for (const line of wireObjects.values()) {
+    scene.remove(line);
+    disposeObject(line);
+  }
+  wireObjects.clear();
+  if (!state.doc) return;
+  for (const item of state.doc.wires) {
+    const a = pinObjects.get(`${item.a.node}:${item.a.pin}`);
+    const b = pinObjects.get(`${item.b.node}:${item.b.pin}`);
+    if (!a || !b) continue;
+    const start = a.getWorldPosition(new THREE.Vector3());
+    const end = b.getWorldPosition(new THREE.Vector3());
+    const mid = start.clone().add(end).multiplyScalar(0.5);
+    mid.y += Math.max(1.2, start.distanceTo(end) * 0.14);
+    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+    const color = state.selectedWire === item.id ? 0xd98424 : new THREE.Color(item.color || "#e05a47").getHex();
+    const mesh = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 14, 0.11, 5, false),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.25 }),
+    );
+    mesh.userData.wireId = item.id;
+    scene.add(mesh);
+    wireObjects.set(item.id, mesh);
+  }
+}
+
+function updateSelectionRing() {
+  if (!selectionRing) return;
+  const node = state.doc?.nodes.find((item) => item.id === state.selected);
+  if (!node || state.selectedWire) {
+    selectionRing.visible = false;
+    return;
+  }
+  const def = TYPES[node.type];
+  const bounds = nodeBounds(node);
+  const radius = Math.max(bounds.w, bounds.h) * 0.62 * SCALE;
+  selectionRing.position.set(sceneX(bounds.x + bounds.w / 2), -0.25, sceneZ(bounds.y + bounds.h / 2));
+  selectionRing.scale.set(radius, radius, radius);
+  selectionRing.visible = true;
+}
+
+function drawPending() {
+  if (pendingLine) {
+    scene.remove(pendingLine);
+    disposeObject(pendingLine);
+    pendingLine = null;
+  }
+  if (!state.pending || !state.tempPoint) return;
+  const start = pinObjects.get(`${state.pending.node}:${state.pending.pin}`)?.getWorldPosition(new THREE.Vector3());
+  if (!start) return;
+  const end = new THREE.Vector3(sceneX(state.tempPoint.x), 0.5, sceneZ(state.tempPoint.y));
+  const mid = start.clone().add(end).multiplyScalar(0.5);
+  mid.y += 3;
+  const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+  pendingLine = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(curve.getPoints(20)),
+    new THREE.LineDashedMaterial({ color: state.wireColor, dashSize: 1.2, gapSize: 0.7 }),
+  );
+  pendingLine.computeLineDistances();
+  scene.add(pendingLine);
+}
+
+function drawTempWire() { drawPending(); }
 
 function fitView() {
+  if (!camera || !controls) return;
   const bounds = contentBoundsForView();
-  const view = state.view;
-  view.cx = bounds.x + bounds.w / 2;
-  view.cy = bounds.y + bounds.h / 2;
-  const cos = Math.cos(view.yaw), sin = Math.sin(view.yaw);
-  const halfW = bounds.w / 2, halfH = bounds.h / 2;
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const [dx, dy] of [[-halfW, -halfH], [halfW, -halfH], [-halfW, halfH], [halfW, halfH]]) {
-    const rx = dx * cos - dy * sin;
-    const ry = (dx * sin + dy * cos) * view.tilt;
-    minX = Math.min(minX, rx); maxX = Math.max(maxX, rx);
-    minY = Math.min(minY, ry); maxY = Math.max(maxY, ry);
-  }
-  const scale = Math.min((W - 150) / Math.max(80, maxX - minX), (H - 170) / Math.max(80, maxY - minY));
-  view.scale = clamp(scale, 0.35, 2.1);
-  view.zoom = 1;
-  view.panX = 0;
-  view.panY = 12;
+  const target = new THREE.Vector3(
+    sceneX(bounds.x + bounds.w / 2),
+    0,
+    sceneZ(bounds.y + bounds.h / 2),
+  );
+  const fov = camera.fov * Math.PI / 180;
+  const aspect = Math.max(0.5, camera.aspect || 1);
+  const halfW = bounds.w * SCALE / 2;
+  const halfH = bounds.h * SCALE / 2;
+  const fitW = halfW / (Math.tan(fov / 2) * aspect);
+  const fitH = halfH / Math.tan(fov / 2);
+  const distance = clamp(Math.max(fitW, fitH) * 1.18 + 4, 12, 360);
+  const direction = new THREE.Vector3(0.34, 1.0, 0.92).normalize();
+  camera.position.copy(target).addScaledVector(direction, distance);
+  controls.target.copy(target);
+  controls.minDistance = Math.max(5, distance * 0.28);
+  controls.maxDistance = Math.max(120, distance * 6);
+  controls.update();
 }
 
 function contentBoundsForView() {
@@ -389,547 +759,95 @@ function contentBoundsForView() {
     x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y);
     x2 = Math.max(x2, b.x + b.w); y2 = Math.max(y2, b.y + b.h);
   }
-  const padX = 90, padY = 120;
+  const padX = 34, padY = 34;
   return {
     x: x1 - padX, y: y1 - padY,
     w: Math.max(320, x2 - x1 + padX * 2), h: Math.max(260, y2 - y1 + padY * 2),
   };
 }
 
-function zoomAt(worldPoint, nextZoom, viewPoint) {
-  const view = state.view;
-  const dx = worldPoint.x - view.cx, dy = worldPoint.y - view.cy;
-  const cos = Math.cos(view.yaw), sin = Math.sin(view.yaw);
-  const rx = dx * cos - dy * sin;
-  const ry = dx * sin + dy * cos;
-  view.zoom = clamp(nextZoom, 0.45, 3.2);
-  const scale = view.scale * view.zoom;
-  view.panX = viewPoint.x - W / 2 - rx * scale;
-  view.panY = viewPoint.y - H / 2 - ry * view.tilt * scale;
+function zoomBy(factor) {
+  if (!controls) return;
+  const offset = camera.position.clone().sub(controls.target);
+  const distance = clamp(offset.length() / factor, controls.minDistance, controls.maxDistance);
+  camera.position.copy(controls.target).add(offset.setLength(distance));
+  controls.update();
 }
 
-/* -------------------------------------------------------------------------
-   Piezas SVG del visor 3D
-   ------------------------------------------------------------------------- */
-
-function poly(parent, points, attrs = {}) {
-  const d = points.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
-  const node = svgEl("path", { d, ...attrs });
-  parent.append(node);
-  return node;
+function rotateCamera(angle) {
+  const offset = camera.position.clone().sub(controls.target);
+  offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+  camera.position.copy(controls.target).add(offset);
+  controls.update();
 }
 
-function nodePoint(node, lx, ly, z) {
-  const def = TYPES[node.type];
-  const local = rotatePoint(lx, ly, def.w / 2, def.h / 2, node.rot || 0);
-  return project(node.x + local.x, node.y + local.y, z);
-}
+function resetView() { fitView(); }
 
-function rectPoly(node, lx, ly, w, h, z, inset = 0) {
-  const a = inset, b = inset;
-  return [
-    nodePoint(node, lx + a, ly + b, z),
-    nodePoint(node, lx + w - a, ly + b, z),
-    nodePoint(node, lx + w - a, ly + h - b, z),
-    nodePoint(node, lx + a, ly + h - b, z),
-  ];
-}
-
-function footprint(node, z = 0, inset = 0) {
-  const def = TYPES[node.type];
-  return rectPoly(node, 0, 0, def.w, def.h, z, inset);
-}
-
-function flatRect(parent, node, lx, ly, w, h, z, fill, attrs = {}) {
-  return poly(parent, rectPoly(node, lx, ly, w, h, z), { fill, stroke: "none", ...attrs });
-}
-
-function localBox(parent, node, lx, ly, w, h, z0, z1, topFill, sideFill, stroke = "rgba(0,0,0,.18)") {
-  const bottom = rectPoly(node, lx, ly, w, h, z0);
-  const top = rectPoly(node, lx, ly, w, h, z1);
-  const sides = [];
-  for (let i = 0; i < 4; i += 1) {
-    const j = (i + 1) % 4;
-    const quad = [bottom[i], bottom[j], top[j], top[i]];
-    const cy = (quad[0].y + quad[1].y + quad[2].y + quad[3].y) / 4;
-    sides.push({ quad, cy, i });
+function toggleLabels() {
+  state.labels = !state.labels;
+  for (const button of document.querySelectorAll('[data-view-action="labels"]')) {
+    button.setAttribute("aria-pressed", String(state.labels));
   }
-  sides.sort((a, b) => a.cy - b.cy);
-  sides.forEach((side, index) => {
-    poly(parent, side.quad, {
-      fill: shade(sideFill, index * 0.025), stroke, "stroke-width": 0.7, "stroke-linejoin": "round",
-    });
-  });
-  poly(parent, top, { fill: topFill, stroke, "stroke-width": 0.8, "stroke-linejoin": "round" });
-  return top;
-}
-
-function discPoints(node, cx, cy, radius, z, steps = 22) {
-  const points = [];
-  for (let i = 0; i < steps; i += 1) {
-    const a = (i / steps) * TAU;
-    points.push(nodePoint(node, cx + Math.cos(a) * radius, cy + Math.sin(a) * radius, z));
+  for (const button of document.querySelectorAll('[data-more="labels"]')) {
+    button.classList.toggle("active", state.labels);
   }
-  return points;
+  renderBoard();
 }
 
-function disc(parent, node, cx, cy, radius, z, fill, opacity = 1, attrs = {}) {
-  return poly(parent, discPoints(node, cx, cy, radius, z), {
-    fill, opacity, stroke: "none", ...attrs,
-  });
+function canvasPoint(event) {
+  const rect = dom.canvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top, rect };
 }
 
-function cylinder(parent, node, cx, cy, radius, z0, z1, topFill, sideFill, stroke = "rgba(0,0,0,.22)") {
-  const bottom = discPoints(node, cx, cy, radius, z0);
-  const top = discPoints(node, cx, cy, radius, z1);
-  const leftBottom = bottom.reduce((a, b) => (b.x < a.x ? b : a));
-  const rightBottom = bottom.reduce((a, b) => (b.x > a.x ? b : a));
-  const leftTop = top.reduce((a, b) => (b.x < a.x ? b : a));
-  const rightTop = top.reduce((a, b) => (b.x > a.x ? b : a));
-  poly(parent, [leftBottom, leftTop, rightTop, rightBottom], {
-    fill: sideFill, stroke, "stroke-width": 0.7,
-  });
-  poly(parent, bottom, { fill: shade(sideFill, 0.08), stroke, "stroke-width": 0.6 });
-  poly(parent, top, { fill: topFill, stroke, "stroke-width": 0.8 });
-  return top;
+function setRayFromEvent(event) {
+  const rect = dom.canvas.getBoundingClientRect();
+  const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  const y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera({ x, y }, camera);
 }
 
-function text3d(parent, point, text, options = {}) {
-  const el = svgEl("text", {
-    x: point.x,
-    y: point.y,
-    class: options.className || "part-label",
-    "text-anchor": options.anchor || "middle",
-    "font-size": options.size || 9,
-    fill: options.fill || null,
-    "pointer-events": "none",
-  });
-  el.textContent = text;
-  parent.append(el);
-  return el;
+function worldFromEvent(event) {
+  setRayFromEvent(event);
+  const hit = raycaster.ray.intersectPlane(GROUND_PLANE, new THREE.Vector3());
+  if (!hit) return { x: WORLD_W / 2, y: WORLD_H / 2 };
+  return { x: screenX(hit.x), y: screenY(hit.z) };
 }
 
-/* -------------------------------------------------------------------------
-   Dibujo del tablero
-   ------------------------------------------------------------------------- */
-
-function renderBoard() {
-  if (!dom.wires || !state.doc) return;
-  dom.wires.replaceChildren();
-  dom.parts.replaceChildren();
-  dom.draw.replaceChildren();
-  renderGround();
-  renderWires();
-
-  const nodes = [...state.doc.nodes].sort((a, b) => {
-    const aBoard = TYPES[a.type]?.kind === "board";
-    const bBoard = TYPES[b.type]?.kind === "board";
-    if (aBoard && !bBoard) return -1;
-    if (bBoard && !aBoard) return 1;
-    if (aBoard && bBoard) return 0;
-    return depthOf(a) - depthOf(b);
-  });
-  for (const node of nodes) {
-    const group = drawNode(node);
-    if (group) dom.parts.append(group);
+function pickNodeAt(event) {
+  setRayFromEvent(event);
+  const groups = [...nodeGroups.values()];
+  const hits = raycaster.intersectObjects(groups, true);
+  for (const hit of hits) {
+    let obj = hit.object;
+    while (obj && !obj.userData.nodeId) obj = obj.parent;
+    if (obj) return { id: obj.userData.nodeId };
   }
-
-  drawPending();
-  dom.svg.classList.toggle("orbit", state.tool === "select" && !state.placing);
-  dom.svg.classList.toggle("placing", Boolean(state.placing));
+  return null;
 }
 
-function depthOf(node) {
-  const def = TYPES[node.type];
-  const p = project(node.x + def.w / 2, node.y + def.h / 2, 0);
-  return p.y;
+function pickWireAt(event) {
+  setRayFromEvent(event);
+  raycaster.params.Line.threshold = 0.3;
+  const hits = raycaster.intersectObjects([...wireObjects.values()], false);
+  return hits.length ? hits[0].object.userData.wireId : null;
 }
-
-function renderGround() {
-  const view = state.view;
-  const corners = [
-    project(0, 0, 0), project(WORLD_W, 0, 0),
-    project(WORLD_W, WORLD_H, 0), project(0, WORLD_H, 0),
-  ];
-  poly(dom.ground, corners, { fill: "#f7efe1", stroke: "none", opacity: 0.65 });
-  const grid = svgEl("g", { stroke: "#dccab1", "stroke-width": 1, opacity: 0.55, fill: "none" });
-  for (let x = 0; x <= WORLD_W; x += 80) {
-    const a = project(x, 0, 0), b = project(x, WORLD_H, 0);
-    grid.append(svgEl("path", { d: `M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${b.x.toFixed(1)} ${b.y.toFixed(1)}` }));
-  }
-  for (let y = 0; y <= WORLD_H; y += 80) {
-    const a = project(0, y, 0), b = project(WORLD_W, y, 0);
-    grid.append(svgEl("path", { d: `M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${b.x.toFixed(1)} ${b.y.toFixed(1)}` }));
-  }
-  dom.ground.append(grid);
-  const border = svgEl("path", {
-    d: corners.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ") + "Z",
-    fill: "none", stroke: "#d7c3a6", "stroke-width": 1.4, opacity: 0.7,
-  });
-  dom.ground.append(border);
-  if (view.zoom > 1.4) {
-    dom.ground.setAttribute("opacity", "0.55");
-  } else {
-    dom.ground.removeAttribute("opacity");
-  }
-}
-
-function wireGeometry(aWorld, bWorld) {
-  const a = project(aWorld.x, aWorld.y, aWorld.z ?? 4);
-  const b = project(bWorld.x, bWorld.y, bWorld.z ?? 4);
-  const dx = bWorld.x - aWorld.x, dy = bWorld.y - aWorld.y;
-  const dist = hypot(dx, dy);
-  const lift = 28 + Math.min(120, dist * 0.2);
-  const c1w = { x: aWorld.x + dx * 0.32, y: aWorld.y + dy * 0.32 };
-  const c2w = { x: aWorld.x + dx * 0.68, y: aWorld.y + dy * 0.68 };
-  const c1 = project(c1w.x, c1w.y, lift);
-  const c2 = project(c2w.x, c2w.y, lift);
-  return {
-    d: `M${a.x.toFixed(1)} ${a.y.toFixed(1)} C${c1.x.toFixed(1)} ${c1.y.toFixed(1)} ${c2.x.toFixed(1)} ${c2.y.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`,
-    a, b,
-  };
-}
-
-function wireColorOf(item) {
-  if (item.color) return item.color;
-  const root = state.sim?.terminalNets.get(terminalKey(item.a.node, item.a.pin));
-  return (root != null && state.sim?.netColors.get(root)) || "#8c7a64";
-}
-
-function renderWires() {
-  const byId = new Map(state.doc.nodes.map((node) => [node.id, node]));
-  for (const item of state.doc.wires) {
-    const aNode = byId.get(item.a.node), bNode = byId.get(item.b.node);
-    if (!aNode || !bNode) continue;
-    const aPos = pinPosition(aNode, item.a.pin), bPos = pinPosition(bNode, item.b.pin);
-    if (!aPos || !bPos) continue;
-    const geo = wireGeometry(
-      { x: aPos.x, y: aPos.y, z: pinZ(aNode) },
-      { x: bPos.x, y: bPos.y, z: pinZ(bNode) },
-    );
-    const color = wireColorOf(item);
-    const selected = state.selectedWire === item.id;
-    dom.wires.append(svgEl("path", {
-      d: geo.d, fill: "none", stroke: "#3f3428", "stroke-opacity": 0.12,
-      "stroke-width": selected ? 8 : 6, "stroke-linecap": "round", transform: "translate(0 4)",
-      "pointer-events": "none",
-    }));
-    dom.wires.append(svgEl("path", {
-      d: geo.d, fill: "none", stroke: color,
-      "stroke-width": selected ? 4.6 : 3.1,
-      "stroke-linecap": "round", "stroke-linejoin": "round",
-      "stroke-dasharray": selected ? "8 5" : null,
-      class: "wire", "pointer-events": "none",
-    }));
-    dom.wires.append(svgEl("path", {
-      d: geo.d, fill: "none", stroke: "transparent", "stroke-width": 24,
-      "data-wire": item.id, class: "wire-hit", style: "cursor:pointer",
-    }));
-    dom.wires.append(svgEl("circle", { cx: geo.a.x, cy: geo.a.y, r: 3.4, fill: color, "pointer-events": "none" }));
-    dom.wires.append(svgEl("circle", { cx: geo.b.x, cy: geo.b.y, r: 3.4, fill: color, "pointer-events": "none" }));
-  }
-}
-
-function drawPending() {
-  if (!state.pending) return;
-  const node = state.doc.nodes.find((n) => n.id === state.pending.node);
-  if (!node) return;
-  const pos = pinPosition(node, state.pending.pin);
-  if (!pos) return;
-  const p = project(pos.x, pos.y, pinZ(node));
-  dom.draw.append(svgEl("circle", {
-    cx: p.x, cy: p.y, r: 11, fill: "none", stroke: "#b5652e", "stroke-width": 2.6,
-    "pointer-events": "none",
-  }));
-  dom.draw.append(svgEl("circle", {
-    cx: p.x, cy: p.y, r: 5, fill: "#b5652e", "pointer-events": "none",
-  }));
-  drawTempWire();
-}
-
-function drawTempWire() {
-  dom.draw.querySelectorAll(".temp-wire").forEach((node) => node.remove());
-  if (!state.pending || !state.tempPoint) return;
-  const node = state.doc.nodes.find((n) => n.id === state.pending.node);
-  const from = node && pinPosition(node, state.pending.pin);
-  if (!from) return;
-  const geo = wireGeometry(
-    { x: from.x, y: from.y, z: pinZ(node) },
-    { x: state.tempPoint.x, y: state.tempPoint.y, z: 8 },
-  );
-  dom.draw.append(svgEl("path", {
-    d: geo.d, class: "temp-wire", fill: "none", stroke: state.wireColor,
-    "stroke-width": 2.4, "stroke-dasharray": "7 5", "pointer-events": "none",
-  }));
-}
-
-function drawNode(node) {
-  const def = TYPES[node.type];
-  if (!def) return null;
-  const g = svgEl("g", { class: "svg-part", "data-node": node.id });
-  if (state.selected === node.id) g.classList.add("selected");
-  if (def.kind === "board") drawBoard(g, node, def);
-  else drawPart(g, node, def);
-  for (const pin of def.pins) drawPin(g, node, pin);
-  return g;
-}
-
-function drawBoard(g, node, def) {
-  const theme = THEME[node.type] || THEME.esp32;
-  const z = 16;
-  poly(g, footprint(node, -0.5, -2), {
-    fill: "#6b5a45", opacity: 0.16, filter: "url(#soft)", "pointer-events": "none",
-  });
-  localBox(g, node, 0, 0, def.w, def.h, 0, z, theme.top, theme.side, "rgba(10,18,20,.45)");
-  localBox(g, node, 10, 8, def.w - 20, 32, z + 0.2, z + 9, "#1d2a30", "#152026", "rgba(0,0,0,.4)");
-  text3d(g, nodePoint(node, def.w / 2, 27, z + 9.4), theme.label, {
-    className: "board-label", size: 13,
-  });
-  text3d(g, nodePoint(node, def.w / 2, 37, z + 9.4), "DEVKIT · 3V3", {
-    className: "board-sub", size: 6.5,
-  });
-  // Módulo metálico y antena.
-  localBox(g, node, 24, 54, def.w - 48, 60, z + 0.2, z + 8, "#73848c", "#4c5b62", "rgba(0,0,0,.35)");
-  for (let i = 0; i < 4; i += 1) {
-    flatRect(g, node, 34 + i * 13, 62 + i * 4, 5, 46, z + 8.4, "#9aa8ae", { opacity: 0.65 });
-  }
-  text3d(g, nodePoint(node, def.w / 2, def.h / 2 + 16, z + 0.6), "EN H 0 1", {
-    size: 6, fill: "#93a8ae", className: "board-sub",
-  });
-  // Conector USB en el borde inferior.
-  localBox(g, node, def.w / 2 - 21, def.h - 18, 42, 18, z, z + 9, "#c6ccd1", "#8d979c", "rgba(0,0,0,.32)");
-  // Pequeñas pistas doradas.
-  const trace = svgEl("g", { stroke: "#c9a95c", "stroke-width": 1.2, fill: "none", opacity: 0.55 });
-  for (const side of [-1, 1]) {
-    const x = side < 0 ? 8 : def.w - 8;
-    trace.append(svgEl("path", {
-      d: `M${nodePoint(node, x, 50, z).x} ${nodePoint(node, x, 50, z).y}L${nodePoint(node, x, def.h - 30, z).x} ${nodePoint(node, x, def.h - 30, z).y}`,
-    }));
-  }
-  g.append(trace);
-}
-
-function drawPart(g, node, def) {
-  const height = PART_HEIGHT[node.type] || 12;
-  const sim = state.sim;
-  poly(g, footprint(node, -0.4, -1), {
-    fill: "#6b5a45", opacity: 0.15, filter: "url(#soft)", "pointer-events": "none",
-  });
-  const w = def.w, h = def.h, cx = w / 2, cy = h / 2;
-
-  if (node.type === "led" || node.type === "rgb") {
-    const on = Boolean(sim?.leds?.get(node.id)?.on);
-    const color = node.type === "rgb" ? "#e5dccb" : (LED_HEX[node.props.color] || LED_HEX.red);
-    const radius = Math.min(w, h) / 2 - 2;
-    if (on && node.type === "led") {
-      disc(g, node, cx, cy, radius * 2.1, 3, color, 0.35, { filter: "url(#glow)" });
-    }
-    cylinder(g, node, cx, cy, radius, 0, height, on && node.type === "led" ? color : color, shade(color, 0.28));
-    if (node.type === "rgb") {
-      const colors = ["#e0473a", "#3fae62", "#3f6fd8"];
-      colors.forEach((c, i) => {
-        const a = -Math.PI / 2 + (i - 1) * 1.4;
-        disc(g, node, cx + Math.cos(a) * radius * 0.42, cy + Math.sin(a) * radius * 0.42, radius * 0.24, height + 0.4, c);
-      });
-    } else {
-      disc(g, node, cx - radius * 0.24, cy - radius * 0.2, radius * 0.34, height + 0.4, "#fff", 0.5);
-    }
-  } else if (node.type === "resistor") {
-    localBox(g, node, 0, 0, w, h, 0, height, "#ead9b8", "#c9b48d");
-    const bands = ["#b4552d", "#2f6f9f", "#3f7d4e", "#a1781f"];
-    bands.forEach((color, i) => {
-      flatRect(g, node, 20 + i * 9, 1, 5, h - 2, height + 0.3, color, { opacity: 0.9 });
-    });
-    text3d(g, nodePoint(node, cx, cy + h / 2 + 10, 0), `${node.props.value} Ω`, { size: 8.5 });
-  } else if (node.type === "button") {
-    localBox(g, node, 0, 0, w, h, 0, height - 4, "#d4c6b0", "#ae9e85");
-    const down = state.pressed.has(node.id);
-    cylinder(g, node, cx, cy, 13, height - 4, height + (down ? 1 : 4), down ? "#b5652e" : "#8f7b5d", "#6f5d42");
-  } else if (node.type === "buzzer") {
-    cylinder(g, node, cx, cy, Math.min(w, h) / 2 - 3, 0, height, "#e3d5bf", "#b8a88e");
-    cylinder(g, node, cx, cy, 6, height, height + 1.4, "#4d3f2d", "#3c3123");
-  } else if (node.type === "ldr") {
-    localBox(g, node, 0, 0, w, h, 0, height, "#efe3c8", "#c9b48d");
-    const zig = [];
-    for (let i = 0; i <= 8; i += 1) {
-      zig.push(nodePoint(node, 8 + i * (w - 16) / 8, cy + (i % 2 ? -h * 0.26 : h * 0.26), height + 0.4));
-    }
-    g.append(svgEl("path", {
-      d: zig.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join(" "),
-      fill: "none", stroke: "#b4552d", "stroke-width": 2, "pointer-events": "none",
-    }));
-  } else if (node.type === "pir") {
-    localBox(g, node, 0, 0, w, h, 0, height - 4, "#ece4d5", "#c9bfae");
-    const motion = state.motion.has(node.id);
-    disc(g, node, cx, cy - 2, 16, height - 4, motion ? "#f0bd6a" : "#f8f4e9", 1, { stroke: "#8d7f68", "stroke-width": 1.4 });
-    disc(g, node, cx, cy - 2, 5, height + 0.2, "#6b5c47");
-  } else if (node.type === "servo") {
-    localBox(g, node, 0, 0, w, h, 0, height - 6, "#4a7fb5", "#35618d");
-    const angle = sim?.servos?.get(node.id)?.angle || 0;
-    disc(g, node, cx, cy, 10, height - 6, "#eef2f5", 1, { stroke: "#5d7280", "stroke-width": 1.2 });
-    const tip = nodePoint(node, cx + Math.cos((angle - 90) * Math.PI / 180) * 18,
-      cy + Math.sin((angle - 90) * Math.PI / 180) * 18, height - 4);
-    const center = nodePoint(node, cx, cy, height - 4);
-    g.append(svgEl("line", {
-      x1: center.x, y1: center.y, x2: tip.x, y2: tip.y,
-      stroke: "#e0473a", "stroke-width": 3, "stroke-linecap": "round", "pointer-events": "none",
-    }));
-  } else if (node.type === "pot") {
-    localBox(g, node, 0, 0, w, h, 0, height - 6, "#b7a98f", "#8e816b");
-    const value = clamp(Number(state.pot[node.id] ?? node.props.value ?? 50), 0, 100);
-    cylinder(g, node, cx, cy, 13, height - 6, height + 2, "#efe4cf", "#b8a88e");
-    const angle = (value / 100 * 300 - 150 - 90) * Math.PI / 180;
-    const a = nodePoint(node, cx, cy, height + 2.4);
-    const b = nodePoint(node, cx + Math.cos(angle) * 10, cy + Math.sin(angle) * 10, height + 2.4);
-    g.append(svgEl("line", {
-      x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: "#b4552d", "stroke-width": 2.4, "pointer-events": "none",
-    }));
-  } else if (node.type === "oled") {
-    localBox(g, node, 0, 0, w, h, 0, height + 2, "#2f3a42", "#202a30");
-    flatRect(g, node, 6, 6, w - 12, h - 20, height + 2.3, "#102a30", { stroke: "#4b6068", "stroke-width": 0.8 });
-    const supply = Boolean(sim?.oleds?.get(node.id)?.supply);
-    text3d(g, nodePoint(node, cx, h / 2 - 4, height + 2.4), supply ? "OLED ON" : "OLED", {
-      size: 9, fill: supply ? "#78e6dc" : "#3f7773",
-    });
-    text3d(g, nodePoint(node, cx, h / 2 + 8, height + 2.4), "SSD1306 · I2C", {
-      size: 5.6, fill: "#8fc8c2",
-    });
-  } else if (node.type === "diode") {
-    localBox(g, node, 0, 0, w, h, 0, height, "#2c2c30", "#1d1d20");
-    flatRect(g, node, w - 14, 1, 8, h - 2, height + 0.3, "#d9d4c8");
-  } else if (node.type === "capacitor") {
-    cylinder(g, node, cx, cy, Math.min(w, h) / 2 - 1, 0, height, "#315f9a", "#264b7b");
-    flatRect(g, node, cx - 9, 2, 5, h - 4, height + 0.4, "#d9d4c8", { opacity: 0.85 });
-  } else if (node.type === "transistor") {
-    localBox(g, node, 6, 4, w - 12, h - 8, 0, height, "#34343a", "#242429");
-    disc(g, node, cx, cy, 10, height + 0.3, "#242429", 1, { stroke: "#4a4a52", "stroke-width": 1 });
-  } else if (node.type === "relay") {
-    localBox(g, node, 0, 0, w, h, 0, height - 4, "#2f5f9e", "#244a7c");
-    localBox(g, node, 10, 8, w - 20, h - 16, height - 4, height + 6, "#3f78c0", "#2b5a93");
-    flatRect(g, node, 16, 14, w - 32, 8, height + 6.3, "#d9e4ef", { opacity: 0.75 });
-  } else if (node.type === "dht") {
-    localBox(g, node, 0, 0, w, h, 0, height, "#3f6fa8", "#2f5583");
-    for (let row = 0; row < 3; row += 1) {
-      for (let col = 0; col < 2; col += 1) {
-        flatRect(g, node, 8 + col * 18, 8 + row * 18, 14, 14, height + 0.3, "#dce9f4", { opacity: 0.8 });
-      }
-    }
-  } else if (node.type === "ultrasonic") {
-    localBox(g, node, 0, 0, w, h, 0, 9, "#2f6f9e", "#245579");
-    cylinder(g, node, 24, cy, 13, 9, 16, "#c9d2d7", "#8d979c");
-    cylinder(g, node, w - 24, cy, 13, 9, 16, "#c9d2d7", "#8d979c");
-    disc(g, node, 24, cy, 8, 16.4, "#5d686e");
-    disc(g, node, w - 24, cy, 8, 16.4, "#5d686e");
-  } else if (node.type === "gas") {
-    localBox(g, node, 0, 0, w, h, 0, height - 4, "#2f5a86", "#244768");
-    cylinder(g, node, cx, cy, 17, height - 4, height + 3, "#8a9498", "#6f797d");
-    disc(g, node, cx, cy, 10, height + 3.4, "#5f696d");
-    for (let i = 0; i < 4; i += 1) {
-      flatRect(g, node, cx - 1, cy - 13 + i * 7, 2, 2, height + 3.6, "#c8cdd0");
-    }
-  } else if (node.type === "soil") {
-    localBox(g, node, 0, 0, w, h, 0, height, "#3f6f4f", "#2f553c");
-    for (const dx of [-10, 10]) {
-      const a = nodePoint(node, cx + dx, h - 4, 1);
-      const b = nodePoint(node, cx + dx, h + 18, 1);
-      g.append(svgEl("line", {
-        x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: "#c3c9cc", "stroke-width": 3, "stroke-linecap": "round",
-      }));
-    }
-  } else if (node.type === "neopixel") {
-    localBox(g, node, 0, 0, w, h, 0, height, "#26262a", "#1a1a1d");
-    const colors = ["#e0473a", "#e8b83a", "#3fae62", "#3f6fd8", "#b4558e", "#f4f0e6"];
-    colors.forEach((color, i) => {
-      flatRect(g, node, 8 + i * 15, 12, 10, 14, height + 0.35, color, {
-        opacity: Boolean(sim?.leds?.get(node.id)?.on) ? 1 : 0.55,
-      });
-    });
-  } else {
-    localBox(g, node, 0, 0, w, h, 0, height, "#f2e8d7", "#c9b48d");
-    text3d(g, nodePoint(node, cx, cy, height + 0.4), def.label, { size: 8 });
-  }
-
-  if (state.labels) {
-    text3d(g, nodePoint(node, cx, h + 11, 0), nodeName(node), { size: 8.5 });
-  }
-}
-
-function drawPin(g, node, pin) {
-  const def = TYPES[node.type];
-  const pos = pinPosition(node, pin.id);
-  if (!pos) return;
-  const z = pinZ(node);
-  const p = project(pos.x, pos.y, z);
-  const isBoard = def.kind === "board";
-  const radius = isBoard ? 3.8 : 3.3;
-  const focused = state.pinFocus?.node === node.id && state.pinFocus?.pin === pin.id;
-  if (focused) {
-    g.append(svgEl("circle", {
-      cx: p.x, cy: p.y, r: radius + 5.5, fill: "none", stroke: "#b5652e",
-      "stroke-width": 2.2, "pointer-events": "none",
-    }));
-  }
-  const dot = svgEl("circle", {
-    cx: p.x, cy: p.y, r: radius + (isBoard ? 1.3 : 1),
-    fill: roleColor(pin.role), stroke: "#4b3d2c", "stroke-width": isBoard ? 1 : 0.8,
-    class: "pin-dot", "data-node": node.id, "data-pin": pin.id,
-  });
-  dot.append(svgEl("title", {}, `${nodeName(node)} · ${pin.label}${pin.gpio != null ? ` (GPIO ${pin.gpio})` : ""}`));
-  g.append(dot);
-  g.append(svgEl("circle", {
-    cx: p.x, cy: p.y, r: isBoard ? 7 : 8, fill: "transparent",
-    class: "pin-hit", "data-node": node.id, "data-pin": pin.id,
-  }));
-  if (!state.labels) return;
-  let dx = 0, dy = 0;
-  if (pin.x <= 1) dx = -9;
-  else if (pin.x >= def.w - 1) dx = 9;
-  else if (pin.y <= 1) dy = -9;
-  else dy = 9;
-  if (!dx && !dy) dx = 9;
-  const lp = nodePoint(node, pin.x + dx, pin.y + dy, z);
-  text3d(g, lp, pin.label, {
-    className: "pin-label",
-    size: isBoard ? 6.6 : 6.2,
-    anchor: lp.x < p.x ? "end" : "start",
-  });
-}
-
-function drawTempPinHint() {
-  dom.draw.querySelectorAll(".temp-pin").forEach((node) => node.remove());
-}
-
-/* -------------------------------------------------------------------------
-   Interacción con el visor
-   ------------------------------------------------------------------------- */
-
-const pointers = new Map();
-let gesture = null;
-let toastEl = null;
-let toastTimer = null;
 
 function nearestPin(event, maxPx = 28) {
   if (!state.doc) return null;
-  const rect = dom.svg.getBoundingClientRect();
-  const scale = Math.min(rect.width / W, rect.height / H) || 1;
-  const ox = rect.width / 2 - (W * scale) / 2;
-  const oy = rect.height / 2 - (H * scale) / 2;
+  const rect = dom.canvas.getBoundingClientRect();
   let best = null;
   let bestDistance = maxPx;
-  for (const node of state.doc.nodes) {
-    const def = TYPES[node.type];
-    if (!def) continue;
-    for (const pin of def.pins) {
-      const pos = pinPosition(node, pin.id);
-      if (!pos) continue;
-      const p = project(pos.x, pos.y, pinZ(node));
-      const sx = rect.left + ox + p.x * scale;
-      const sy = rect.top + oy + p.y * scale;
-      const d = hypot(sx - event.clientX, sy - event.clientY);
-      if (d < bestDistance) {
-        bestDistance = d;
-        best = { node: node.id, pin: pin.id };
-      }
+  for (const [key, obj] of pinObjects) {
+    obj.getWorldPosition(tmpVec);
+    tmpVec.project(camera);
+    if (tmpVec.z > 1) continue;
+    const sx = (tmpVec.x * 0.5 + 0.5) * rect.width;
+    const sy = (-tmpVec.y * 0.5 + 0.5) * rect.height;
+    const distance = hypot(sx - (event.clientX - rect.left), sy - (event.clientY - rect.top));
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      const [nodeId, pinId] = key.split(":");
+      best = { node: nodeId, pin: pinId };
     }
   }
   return best;
@@ -976,7 +894,8 @@ function setTool(tool) {
     : tool === "delete"
       ? "Toca un componente o un cable para borrarlo"
       : "Toca un pin para ver su ayuda";
-  dom.svg.style.cursor = tool === "wire" ? "crosshair" : tool === "delete" ? "not-allowed" : "default";
+  dom.canvas.style.cursor = tool === "wire" ? "crosshair" : tool === "delete" ? "not-allowed" : "default";
+  drawPending();
   renderBoard();
 }
 
@@ -999,6 +918,7 @@ function handlePin(nodeId, pinId) {
     state.pending = { node: nodeId, pin: pinId };
     state.selected = nodeId;
     state.selectedWire = null;
+    state.tempPoint = null;
     showPinToast(nodeId, pinId, "Primer pin");
     renderBoard();
     renderPanels({});
@@ -1006,8 +926,10 @@ function handlePin(nodeId, pinId) {
   }
   const first = state.pending;
   state.pending = null;
+  state.tempPoint = null;
   if (first.node === nodeId && first.pin === pinId) {
     dom.toolStatus.textContent = "Herramienta: Cablear";
+    drawPending();
     renderBoard();
     return;
   }
@@ -1070,175 +992,12 @@ function startWireFromFocus() {
   renderPanels({});
 }
 
-function startPinch(event) {
-  const pts = [...pointers.values()].slice(0, 2);
-  const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
-  const dist = Math.max(8, hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
-  const viewPoint = toViewBox(mid.x, mid.y);
-  gesture = {
-    kind: "pinch",
-    dist,
-    zoom: state.view.zoom,
-    world: unproject(viewPoint.x, viewPoint.y),
-  };
-  state.drag = null;
-  event.preventDefault();
-}
-
-function updatePinch() {
-  const pts = [...pointers.values()].slice(0, 2);
-  if (pts.length < 2) return;
-  const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
-  const dist = Math.max(8, hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
-  const next = clamp(gesture.zoom * dist / gesture.dist, 0.45, 3.2);
-  zoomAt(gesture.world, next, toViewBox(mid.x, mid.y));
-  renderBoard();
-}
-
-// Safari/WebView can reject pointer capture for synthetic or already-released
-// pointers; it must never abort the drag/orbit handler.
-function capturePointer(id) {
-  try { dom.svg.setPointerCapture?.(id); } catch { /* ignore */ }
-}
-
-dom.svg.addEventListener("pointerdown", (event) => {
-  if (event.pointerType === "mouse" && event.button !== 0) return;
-  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  if (pointers.size === 2) {
-    startPinch(event);
-    return;
-  }
-  if (pointers.size > 2) return;
-
-  const target = event.target;
-  const point = worldFromEvent(event);
-  if (state.placing) {
-    event.preventDefault();
-    placePart(state.placing, point);
-    return;
-  }
-
-  const pinHit = nearestPin(event, 30);
-  if (pinHit) {
-    event.preventDefault();
-    handlePin(pinHit.node, pinHit.pin);
-    return;
-  }
-
-  if (state.tool === "delete") {
-    const partEl = target.closest?.(".svg-part");
-    const wireEl = target.closest?.("[data-wire]");
-    if (partEl) removeNode(partEl.dataset.node);
-    else if (wireEl) removeWire(wireEl.dataset.wire);
-    return;
-  }
-
-  const partEl = target.closest?.(".svg-part");
-  if (partEl) {
-    const id = partEl.dataset.node;
-    const node = state.doc.nodes.find((item) => item.id === id);
-    selectNode(id);
-    if (node && TYPES[node.type].kind !== "board" && state.tool === "select") {
-      state.drag = { id, dx: point.x - node.x, dy: point.y - node.y, moved: false };
-      gesture = { kind: "drag", startX: event.clientX, startY: event.clientY, moved: 0 };
-      capturePointer(event.pointerId);
-      event.preventDefault();
-    }
-    return;
-  }
-
-  const wireEl = target.closest?.("[data-wire]");
-  if (wireEl) {
-    state.selected = null;
-    state.selectedWire = wireEl.dataset.wire;
-    closePinCard(true);
-    renderBoard();
-    renderPanels({});
-    return;
-  }
-
-  state.selected = null;
-  state.selectedWire = null;
-  state.pending = null;
-  closePinCard(true);
-  renderBoard();
-  renderPanels({});
-  gesture = {
-    kind: "orbit",
-    startX: event.clientX,
-    startY: event.clientY,
-    yaw: state.view.yaw,
-    tilt: state.view.tilt,
-    moved: 0,
-  };
-  capturePointer(event.pointerId);
-});
-
-dom.svg.addEventListener("pointermove", (event) => {
-  const tracked = pointers.get(event.pointerId);
-  if (tracked) {
-    tracked.x = event.clientX;
-    tracked.y = event.clientY;
-  }
-  if (pointers.size >= 2 && gesture?.kind === "pinch") {
-    event.preventDefault();
-    updatePinch();
-    return;
-  }
-  if (gesture?.kind === "orbit") {
-    const dx = event.clientX - gesture.startX;
-    const dy = event.clientY - gesture.startY;
-    gesture.moved = Math.max(gesture.moved, hypot(dx, dy));
-    state.view.yaw = gesture.yaw + dx * 0.006;
-    state.view.tilt = clamp(gesture.tilt - dy * 0.0022, 0.36, 0.92);
-    renderBoard();
-    return;
-  }
-  if (gesture?.kind === "drag" && state.drag) {
-    const node = state.doc.nodes.find((item) => item.id === state.drag.id);
-    if (!node) return;
-    const world = worldFromEvent(event);
-    const bounds = nodeBounds(node);
-    node.x = clamp(Math.round(world.x - state.drag.dx), 0, WORLD_W - bounds.w);
-    node.y = clamp(Math.round(world.y - state.drag.dy), 0, WORLD_H - bounds.h);
-    gesture.moved = Math.max(gesture.moved, hypot(
-      event.clientX - gesture.startX, event.clientY - gesture.startY));
-    renderBoard();
-    return;
-  }
-  if (state.pending) {
-    state.tempPoint = worldFromEvent(event);
-    drawTempWire();
-    if (event.pointerType === "mouse") {
-      const hit = nearestPin(event, 22);
-      if (hit) {
-        const target = state.doc.nodes.find((item) => item.id === hit.node);
-        const info = target && pinInfo(target, hit.pin);
-        if (info) dom.cursorStatus.textContent = `${info.label} · ${info.roleLabel}. ${info.connection}`;
-      }
-    }
-  } else if (event.pointerType === "mouse") {
-    const hit = nearestPin(event, 18);
-    if (hit) {
-      const target = state.doc.nodes.find((item) => item.id === hit.node);
-      const info = target && pinInfo(target, hit.pin);
-      if (info) dom.cursorStatus.textContent = `${info.label} · ${info.roleLabel}`;
-    } else {
-      dom.cursorStatus.textContent = "Toca un pin para ver su ayuda";
-    }
-  }
-});
-
 function endPointer(event) {
   pointers.delete(event.pointerId);
-  if (gesture?.kind === "pinch") {
-    if (pointers.size < 2) gesture = null;
-    return;
-  }
-  if (gesture?.kind === "drag") {
-    const moved = gesture.moved > 2;
+  if (dragState) {
+    const moved = dragState.moved;
+    dragState = null;
     state.drag = null;
-    gesture = null;
     if (moved) {
       refresh();
       commit();
@@ -1247,8 +1006,10 @@ function endPointer(event) {
     }
     return;
   }
-  if (gesture?.kind === "orbit") {
-    if (gesture.moved < 5) {
+  if (tapStart) {
+    const moved = hypot(event.clientX - tapStart.x, event.clientY - tapStart.y);
+    tapStart = null;
+    if (moved < 6) {
       state.selected = null;
       state.selectedWire = null;
       state.pending = null;
@@ -1256,31 +1017,116 @@ function endPointer(event) {
       renderBoard();
       renderPanels({});
     }
-    gesture = null;
   }
 }
 
-dom.svg.addEventListener("pointerup", endPointer);
-dom.svg.addEventListener("pointercancel", endPointer);
-dom.svg.addEventListener("pointerleave", (event) => {
-  if (event.pointerType === "mouse" && state.pending && state.tempPoint) {
-    state.tempPoint = null;
-    drawTempWire();
+dom.canvas.addEventListener("pointerdown", (event) => {
+  if (event.pointerType === "mouse" && event.button !== 0) return;
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (pointers.size > 1) {
+    dragState = null;
+    tapStart = null;
+    return;
+  }
+  if (state.placing) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    placePart(state.placing, worldFromEvent(event));
+    return;
+  }
+
+  const pinHit = nearestPin(event, state.tool === "select" ? 10 : 26);
+  if (pinHit) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    handlePin(pinHit.node, pinHit.pin);
+    return;
+  }
+
+  const hit = pickNodeAt(event);
+  if (hit) {
+    if (state.tool === "delete") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      removeNode(hit.id);
+      return;
+    }
+    selectNode(hit.id);
+    const node = state.doc.nodes.find((item) => item.id === hit.id);
+    if (node && TYPES[node.type].kind !== "board" && state.tool === "select") {
+      const point = worldFromEvent(event);
+      dragState = { id: hit.id, dx: point.x - node.x, dy: point.y - node.y, moved: false };
+      state.drag = dragState;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      try { dom.canvas.setPointerCapture?.(event.pointerId); } catch { /* ignore */ }
+    }
+    return;
+  }
+
+  const wireHit = pickWireAt(event);
+  if (wireHit) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (state.tool === "delete") removeWire(wireHit);
+    else {
+      state.selected = null;
+      state.selectedWire = wireHit;
+      closePinCard(true);
+      renderBoard();
+      renderPanels({});
+    }
+    return;
+  }
+
+  tapStart = { x: event.clientX, y: event.clientY };
+});
+
+dom.canvas.addEventListener("pointermove", (event) => {
+  const tracked = pointers.get(event.pointerId);
+  if (tracked) {
+    tracked.x = event.clientX;
+    tracked.y = event.clientY;
+  }
+  if (dragState) {
+    const node = state.doc.nodes.find((item) => item.id === dragState.id);
+    if (node) {
+      const point = worldFromEvent(event);
+      const bounds = nodeBounds(node);
+      if (bounds.w < WORLD_W) node.x = clamp(Math.round(point.x - dragState.dx), 0, WORLD_W - bounds.w);
+      if (bounds.h < WORLD_H) node.y = clamp(Math.round(point.y - dragState.dy), 0, WORLD_H - bounds.h);
+      const def = TYPES[node.type];
+      const group = nodeGroups.get(node.id);
+      if (group && def) group.position.set(sceneX(node.x + def.w / 2), 0, sceneZ(node.y + def.h / 2));
+      dragState.moved = true;
+      updateSelectionRing();
+      renderWires();
+    }
+    return;
+  }
+  if (state.pending) {
+    state.tempPoint = worldFromEvent(event);
+    drawPending();
+  }
+  if (event.pointerType === "mouse") {
+    const pinHit = nearestPin(event, 18);
+    if (pinHit) {
+      const target = state.doc.nodes.find((item) => item.id === pinHit.node);
+      const info = target && pinInfo(target, pinHit.pin);
+      if (info) dom.cursorStatus.textContent = `${info.label} · ${info.roleLabel}`;
+    }
   }
 });
 
-dom.svg.addEventListener("wheel", (event) => {
-  event.preventDefault();
-  const vp = toViewBox(event.clientX, event.clientY);
-  const world = unproject(vp.x, vp.y);
-  zoomAt(world, state.view.zoom * (event.deltaY < 0 ? 1.12 : 0.9), vp);
-  renderBoard();
-}, { passive: false });
+dom.canvas.addEventListener("pointerup", endPointer);
+dom.canvas.addEventListener("pointercancel", endPointer);
 
-dom.svg.addEventListener("keydown", (event) => {
+dom.canvas.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     state.pending = null;
     state.placing = null;
+    state.tempPoint = null;
+    drawPending();
     closePinCard();
     renderBoard();
   }
@@ -1299,7 +1145,7 @@ function placePart(type, point) {
   state.placing = null;
   state.selected = node.id;
   state.selectedWire = null;
-  dom.svg.classList.remove("placing");
+  dom.canvas.classList.remove("placing");
   dom.toolStatus.textContent = "Herramienta: Seleccionar";
   refresh();
   commit();
@@ -1307,6 +1153,11 @@ function placePart(type, point) {
 }
 
 function removeNode(id) {
+  const target = state.doc.nodes.find((node) => node.id === id);
+  if (target && TYPES[target.type]?.kind === "board") {
+    dom.saveStatus.textContent = "La placa no se puede borrar: cámbiala desde el panel Placa.";
+    return;
+  }
   state.doc.nodes = state.doc.nodes.filter((node) => node.id !== id);
   state.doc.wires = state.doc.wires.filter((item) => item.a.node !== id && item.b.node !== id);
   for (const key of Object.keys(state.doc.gpio || {})) {
@@ -1433,29 +1284,6 @@ function loadTemplate() {
   if ((state.doc.nodes.length > 1 || state.doc.wires.length) &&
     !window.confirm(`¿Cargar "${template.name}"? Se reemplazará el tablero actual.`)) return;
   applyTemplate(template);
-}
-
-function zoomBy(factor) {
-  const viewPoint = { x: W / 2, y: H / 2 };
-  const world = unproject(viewPoint.x, viewPoint.y);
-  zoomAt(world, state.view.zoom * factor, viewPoint);
-  renderBoard();
-}
-
-function resetView() {
-  fitView();
-  renderBoard();
-}
-
-function toggleLabels() {
-  state.labels = !state.labels;
-  for (const button of document.querySelectorAll('[data-view-action="labels"]')) {
-    button.setAttribute("aria-pressed", String(state.labels));
-  }
-  for (const button of document.querySelectorAll('[data-more="labels"]')) {
-    button.classList.toggle("active", state.labels);
-  }
-  renderBoard();
 }
 
 /* -------------------------------------------------------------------------
@@ -1897,44 +1725,19 @@ async function importJson(file) {
 }
 
 function exportPng() {
-  const clone = dom.svg.cloneNode(true);
-  clone.querySelectorAll(".temp-wire").forEach((node) => node.remove());
-  clone.setAttribute("xmlns", SVG_NS);
-  clone.setAttribute("width", String(W));
-  clone.setAttribute("height", String(H));
-  const style = document.createElementNS(SVG_NS, "style");
-  style.textContent = `
-    text{font-family:Barlow,system-ui,-apple-system,sans-serif}
-    .part-label{font:700 9px Barlow,system-ui,sans-serif;fill:#4a3c2d;paint-order:stroke;stroke:#fbf5ea;stroke-width:3px;stroke-linejoin:round}
-    .pin-label{font:600 6.5px ui-monospace,monospace;fill:#5c4a33;paint-order:stroke;stroke:#fbf5ea;stroke-width:2.4px;stroke-linejoin:round}
-    .board-label{font:800 13px Barlow,system-ui,sans-serif;fill:#f4ede1;letter-spacing:.04em}
-    .board-sub{font:600 6.5px ui-monospace,monospace;fill:#9fb0b9;letter-spacing:.12em}
-    .temp-wire{display:none}
-  `;
-  clone.insertBefore(style, clone.firstChild);
-  const xml = new XMLSerializer().serializeToString(clone);
-  const svgBlob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
-  const url = URL.createObjectURL(svgBlob);
-  const image = new Image();
-  image.onload = () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = W;
-    canvas.height = H;
-    const context = canvas.getContext("2d");
-    context.fillStyle = "#fbf5ea";
-    context.fillRect(0, 0, W, H);
-    context.drawImage(image, 0, 0, W, H);
-    canvas.toBlob((blob) => {
-      if (blob) download(blob, `${safeName()}.png`);
-      dom.saveStatus.textContent = "Imagen exportada.";
-    }, "image/png");
-    URL.revokeObjectURL(url);
-  };
-  image.onerror = () => {
-    URL.revokeObjectURL(url);
+  try {
+    renderer.render(scene, camera);
+    const dataUrl = renderer.domElement.toDataURL("image/png");
+    const link = document.createElement("a");
+    link.href = dataUrl;
+    link.download = `${safeName()}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    dom.saveStatus.textContent = "Imagen exportada.";
+  } catch {
     dom.saveStatus.textContent = "No se pudo exportar la imagen.";
-  };
-  image.src = url;
+  }
 }
 
 /* -------------------------------------------------------------------------
@@ -2095,7 +1898,7 @@ function buildPalette() {
     button.addEventListener("click", () => {
       state.placing = type;
       state.pending = null;
-      dom.svg.classList.add("placing");
+      dom.canvas.classList.add("placing");
       dom.toolStatus.textContent = `Colocar ${def.label}: toca el tablero`;
       for (const other of dom.palette.querySelectorAll(".part-btn")) {
         other.classList.toggle("active", other === button);
@@ -2124,8 +1927,8 @@ function buildTemplates() {
 
 function bindViewActions() {
   const actions = {
-    "rotate-left": () => { state.view.yaw -= Math.PI / 12; renderBoard(); },
-    "rotate-right": () => { state.view.yaw += Math.PI / 12; renderBoard(); },
+    "rotate-left": () => rotateCamera(-Math.PI / 12),
+    "rotate-right": () => rotateCamera(Math.PI / 12),
     "zoom-out": () => zoomBy(0.86),
     "zoom-in": () => zoomBy(1.16),
     reset: resetView,
@@ -2309,7 +2112,7 @@ function bindControls() {
       closePinCard();
       state.pending = null;
       state.placing = null;
-      dom.svg.classList.remove("placing");
+      dom.canvas.classList.remove("placing");
       renderBoard();
       return;
     }
@@ -2328,6 +2131,7 @@ function bindControls() {
    ------------------------------------------------------------------------- */
 
 function init() {
+  initThree();
   buildPalette();
   buildTemplates();
   bindViewActions();
@@ -2340,6 +2144,9 @@ function init() {
 
   state.doc = loadLocal() || freshDoc();
   state.doc.gpio = state.doc.gpio || {};
+  if (!state.doc.nodes.some((node) => TYPES[node.type]?.kind === "board")) {
+    add(state.doc, BOARDS[state.doc.board] ? state.doc.board : "esp32", 60, 110, {}, "b1");
+  }
   state.labels = true;
   fitView();
   setTool("select");

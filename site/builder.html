@@ -122,28 +122,7 @@
           </div>
         </div>
         <div class="board-stage" id="boardStage">
-          <svg id="board" viewBox="0 0 1180 760" xmlns="http://www.w3.org/2000/svg" tabindex="0" role="application" aria-label="Visor 3D del circuito: gira con un dedo, acerca con dos dedos o con los botones, y toca los pines para ver su ayuda">
-            <defs>
-              <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
-                <path d="M 26 0 L 0 0 0 26" fill="none" stroke="#e2d3bd" stroke-width="0.9"/>
-              </pattern>
-              <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
-                <feDropShadow dx="0" dy="7" stdDeviation="8" flood-color="#6b5a45" flood-opacity="0.22"/>
-              </filter>
-              <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
-                <feGaussianBlur stdDeviation="7"/>
-              </filter>
-              <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
-                <feGaussianBlur stdDeviation="7" result="b"/>
-                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-              </filter>
-            </defs>
-            <rect x="0" y="0" width="1180" height="760" fill="#fbf5ea"/>
-            <g id="groundLayer"></g>
-            <g id="wiresLayer"></g>
-            <g id="partsLayer"></g>
-            <g id="drawLayer"></g>
-          </svg>
+          <canvas id="board-canvas" tabindex="0" role="application" aria-label="Visor 3D del circuito: gira con un dedo, acerca con dos dedos o con los botones, y toca los pines para ver su ayuda"></canvas>
           <div class="stage-hint" id="stageHint" aria-hidden="true">Arrastra para girar · Pellizca o usa + / − para acercar</div>
         </div>
         <div class="stage-legend" aria-hidden="true">
