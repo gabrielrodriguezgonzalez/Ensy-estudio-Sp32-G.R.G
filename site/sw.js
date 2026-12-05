@@ -1,6 +1,6 @@
 // Service worker sencillo para Ensy estudio Sp32 G.R.G: cachea los assets
 // estáticos del simulador para uso offline en PWA / APK WebView.
-const CACHE = 'ensy-sp32-v4';
+const CACHE = 'ensy-sp32-v5';
 const PRECACHE = [
   './',
   './index.html',
@@ -34,7 +34,15 @@ const PRECACHE = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  // `cache: 'reload'` bypasses the HTTP cache so a new cache version always
+  // precaches the files currently published, not an older CDN copy.
+  event.waitUntil(caches.open(CACHE)
+    .then(cache => Promise.all(PRECACHE.map(async (url) => {
+      const response = await fetch(new Request(url, { cache: 'reload' }));
+      if (!response.ok) throw new Error(`Precache failed: ${url} (${response.status})`);
+      await cache.put(url, response);
+    })))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
