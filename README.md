@@ -10,9 +10,9 @@
 >
 > **Repositorio:** <https://github.com/gabrielrodriguezgonzalez/Ensy-estudio-Sp32-G.R.G>
 >
-> **APK v1.1.0 (archivo en el repo):** <https://gabrielrodriguezgonzalez.github.io/Ensy-estudio-Sp32-G.R.G/apk/Ensy-estudio-Sp32-G.R.G-v1.1.0.apk>
+> **APK v1.2.0 (archivo en el repo):** <https://gabrielrodriguezgonzalez.github.io/Ensy-estudio-Sp32-G.R.G/apk/Ensy-estudio-Sp32-G.R.G-v1.2.0.apk>
 >
-> **Release APK:** <https://github.com/gabrielrodriguezgonzalez/Ensy-estudio-Sp32-G.R.G/releases/tag/v1.1.0>
+> **Release APK:** <https://github.com/gabrielrodriguezgonzalez/Ensy-estudio-Sp32-G.R.G/releases/tag/v1.2.0>
 >
 > **Proyecto vinculado:** <https://gabrielrodriguezgonzalez.github.io/Sp32-Studio-G.R.G/>
 
@@ -32,11 +32,13 @@
 
 Abre **Circuito** en el menú lateral o la tarjeta **Crea tu circuito** de la portada.
 
-- Elige placa: ESP32 DevKit, ESP32-S3 DevKitC-1 o ESP8266 NodeMCU.
-- Coloca componentes desde la paleta (LED, resistencia, pulsador, zumbador, LDR, PIR, servo, potenciómetro, OLED) y arrástralos por el tablero.
+- Elige placa: ESP32 DevKit, ESP32-S3 DevKitC-1, ESP8266 NodeMCU o Arduino Uno R3.
+- Coloca componentes desde la paleta (LED, resistencia, pulsador, zumbador, LDR, PIR, servo, potenciómetro, OLED, LED RGB, diodo, condensador, transistor, relé, DHT11, HC-SR04, MQ-2, humedad de suelo y tira NeoPixel) y arrástralos por el tablero 3D.
+- Toca cualquier pin para ver su nombre, función y la conexión correcta; la primera vez, una guía explica cómo conectar cada componente.
 - Cablea con la herramienta **Cablear**: toca un pin y luego otro; cambia el color del cable.
+- Gira, inclina, acerca y desplaza la vista; usa **Deshacer/Rehacer** para revertir cambios.
 - Usa **Comprobar** para validar continuidad, polaridad, cortos, resistencias y lecturas analógicas; activa GPIO y entradas desde el panel inferior.
-- Carga una de las 7 plantillas, guarda en el navegador o exporta/importa JSON y exporta una imagen PNG.
+- Carga una de las 12 plantillas, guarda en el navegador o exporta/importa JSON y exporta una imagen PNG.
 
 El comprobador es educativo: no ejecuta firmware ni sustituye a un simulador eléctrico SPICE.
 

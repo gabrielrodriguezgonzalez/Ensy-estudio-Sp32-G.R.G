@@ -33,8 +33,8 @@ WWW=app/src/main/assets/www
 OUT=app/build/outputs/apk/debug
 APP_ID=com.gabrielrodriguezgonzalez.ensyestudiosp32
 APP_LABEL="Ensy estudio Sp32 G.R.G"
-VERSION_CODE=2
-VERSION_NAME=1.1.0
+VERSION_CODE=3
+VERSION_NAME=1.2.0
 MIN_SDK=24
 TARGET_SDK=37
 
@@ -49,6 +49,8 @@ mkdir -p "$WWW"
 cp -a "$DIST"/. "$WWW"/
 # The WebView does not need source maps, and they only add weight to the APK.
 find "$WWW" -name '*.map' -delete
+# site/apk holds the published APK itself; never embed a copy inside the APK.
+rm -rf "$WWW/apk"
 
 echo "==> Compiling resources"
 rm -rf build
