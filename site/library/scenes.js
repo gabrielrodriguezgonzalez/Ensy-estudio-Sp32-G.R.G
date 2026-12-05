@@ -488,7 +488,7 @@ export function registerLibraryScenes(registry, views, three) {
 
   const motorDriverAt = [66, -4, -29], motorAt = [112, -4, 31];
   const motorSupplyAt = [-33, -4, -29], motorDisplayAt = [-32, -4, 31];
-  registry.motor = { parts: [
+  registry["motor-driver"] = { parts: [
     at("motor-driver", motorDriverAt, () => component("L298N motor driver",
       "Two direction pins and a PWM enable. External motor supply with common ground.", group => {
         box(group, 36, 1.5, 30, "#9d2c25");
@@ -541,7 +541,7 @@ export function registerLibraryScenes(registry, views, three) {
   ] };
 
   for (const id of ["climate", "mqtt", "battery", "sdlogger", "hallway", "ventilation", "leak",
-    "gas", "soil", "neopixel", "dht", "motor"]) {
+    "gas", "soil", "neopixel", "dht", "motor-driver"]) {
     views[id] = { target: [42, 0, 0], zoom: 5.8, frame: [4, 0, 164, 113] };
   }
   for (const id of ["hallway", "ventilation", "leak"]) {

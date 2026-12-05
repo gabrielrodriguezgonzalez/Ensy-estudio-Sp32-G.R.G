@@ -497,7 +497,7 @@ export function createModel(kind, {
     });
   }
 
-  if (kind === "motor") {
+  if (kind === "motor-driver") {
     Object.assign(state, { rpm: 0, current: 0, direction: "forward", voltage: 12 });
     let last = "";
     const step = () => {
@@ -549,7 +549,7 @@ export function createLibrarySimulation(mode, context) {
     battery: "battery-divider", sdlogger: "sd-display", hallway: "hallway-light",
     ventilation: "vent-fan", leak: "leak-alert", gas: "gas-sensor",
     soil: "soil-display", neopixel: "neopixel-display", dht: "dht-display",
-    motor: "motor-display" };
+    "motor-driver": "motor-display" };
   const model = createModel(kind, {
     params: context.params, out: context.out, storage: {
       getItem: key => window.localStorage.getItem(key),
@@ -580,7 +580,7 @@ export function createLibrarySimulation(mode, context) {
         const rotor = context.parts.get("soil-pump")?.group.userData.rotor;
         if (rotor) { rotor.rotation.y += dt * .005; changed = true; }
       }
-      if (kind === "motor" && model.state.speed > 0 &&
+      if (kind === "motor-driver" && model.state.speed > 0 &&
           !document.documentElement.classList.contains("reduce-motion")) {
         const rotor = context.parts.get("motor-unit")?.group.userData.rotor;
         if (rotor) {
@@ -613,7 +613,7 @@ export function createLibrarySimulation(mode, context) {
         mesh.material.emissiveIntensity = 1.1;
       });
     }
-    if (kind === "motor") {
+    if (kind === "motor-driver") {
       context.parts.get("motor-unit")?.group.userData.setOn(model.state.speed > 0);
     }
   }

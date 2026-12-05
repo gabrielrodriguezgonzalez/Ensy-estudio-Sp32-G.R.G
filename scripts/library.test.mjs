@@ -249,7 +249,7 @@ test("DHT22 derives dew point and heat index from the simulated readings", () =>
   assert.equal(model.state.temperature, 40);
 });
 test("motor speed and direction update rpm and current without driving a GPIO", () => {
-  const { model, params } = fixture("motor", { speed: 50, direction: "forward" });
+  const { model, params } = fixture("motor-driver", { speed: 50, direction: "forward" });
   model.update(1);
   assert.equal(model.state.rpm, 1500);
   assert.equal(model.state.current, 1.52);
@@ -279,4 +279,10 @@ test("library scenes only wire board pins that exist on the ESP32", () => {
   for (const match of source.matchAll(/wire\("[^"]*",\s*"([^"]+)"/g)) used.push(match[1]);
   assert.ok(used.length > 40, "scene wiring was found");
   assert.deepEqual([...new Set(used.filter(pin => !valid.has(pin)))].sort(), []);
+});
+
+test("new lesson ids are unique", () => {
+  const ids = newLessons.map(lesson => lesson.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert(!ids.includes("motor"), "the built-in motor lesson keeps its id");
 });

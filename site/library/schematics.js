@@ -197,7 +197,7 @@ export function renderLibrarySchematic(lesson, values, requestedWidth = 420) {
       text(126, 246, "Dew point and heat index are calculated, not measured", 11);
     notes = ["DHT22 DATA on GPIO 4 with a 10k pull-up to 3.3 V; sample no faster than every 2 seconds.",
       "The optional OLED shares 3.3 V I2C. Enclosure and board heat affect the readings; calibrate against a reference."];
-  } else if (lesson.id === "motor") {
+  } else if (lesson.id === "motor-driver") {
     viewHeight = 280;
     content = rectangle(12, 35, 95, 230, "ESP32") +
       rectangle(205, 30, 140, 178, "L298N") +

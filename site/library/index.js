@@ -42,7 +42,7 @@ export function installLibraryUI({ app, code }) {
     soil: '<button data-action="water">Add water</button><button data-action="drySoil">Dry soil</button>',
     neopixel: '<button data-action="nextPattern">Next pattern</button>',
     dht: "",
-    motor: '<button data-action="reverse">Reverse</button>',
+    "motor-driver": '<button data-action="reverse">Reverse</button>',
   };
   const homeLessons = newLessons.filter(lesson => lesson.category === "Home automation");
   const jump = document.createElement("button");
@@ -164,7 +164,7 @@ export function installLibraryUI({ app, code }) {
         `${result.pattern} | brightness ${result.brightness}% | 8 simulated pixels | ${result.color}`;
       if (lesson.id === "dht") status =
         `${result.temperature.toFixed(1)} C | ${result.humidity.toFixed(0)} % RH | dew point ${result.dewPoint.toFixed(1)} C | heat index ${result.heatIndex.toFixed(1)} C`;
-      if (lesson.id === "motor") status =
+      if (lesson.id === "motor-driver") status =
         `${result.phase} | ${result.speed}% | ${result.rpm} rpm | ${result.current.toFixed(2)} A at ${result.voltage} V model supply`;
     }
     if (status !== lastStatus) {

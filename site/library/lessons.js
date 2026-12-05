@@ -820,8 +820,8 @@ void loop() {
 }`,
   },
   {
-    id: "motor", library: true, title: "Motor driver",
-    cardTitle: "32. Motor driver", cardW: 290, thumb: "motor",
+    id: "motor-driver", library: true, title: "Motor driver",
+    cardTitle: "32. Motor driver", cardW: 290, thumb: "motor-driver",
     heading: "Direction and PWM speed control",
     lede: "An L298N module drives a simulated DC motor from an external supply. Two direction pins choose the polarity and an enable pin carries PWM for speed. A GPIO never powers the motor directly, and the Arduino Uno equivalent is shown for comparison.",
     features: [
@@ -861,7 +861,7 @@ void loop() {
       callout("motor-unit", "motor", "DC motor", "Never power it from a GPIO or the board regulator.", 280, 180, "top"),
       callout("motor-supply", "bolt", "External 12 V", "Size for stall current and share ground.", -310, 190, "top"),
     ],
-    sim: "library:motor",
+    sim: "library:motor-driver",
     code: `// ESP32 LEDC PWM example; Arduino Uno uses analogWrite on D9.
 const int ENA = 14, IN1 = 26, IN2 = 27;
 const int PWM_CHANNEL = 0, PWM_FREQ = 20000, PWM_BITS = 8;
