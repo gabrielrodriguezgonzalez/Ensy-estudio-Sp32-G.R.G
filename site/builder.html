@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Constructor de circuitos — Ensy estudio Sp32 G.R.G</title>
-  <meta name="description" content="Crea tus propios circuitos ESP32, ESP32-S3 y ESP8266 desde cero en tu propio tablero: componentes, cables, pines y comprobación educativa." />
+  <meta name="description" content="Crea tus propios circuitos ESP32, ESP32-S3, ESP8266 y Arduino desde cero en un visor 3D: componentes, cables, pines explicados y comprobación educativa." />
   <meta name="theme-color" content="#f8f1e6" />
   <link rel="icon" href="./favicon.ico" sizes="48x48" />
   <link rel="manifest" href="./site.webmanifest" />
@@ -12,18 +12,20 @@
 </head>
 <body>
   <div class="app">
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
+      <button class="sidebar-close" id="sidebarClose" type="button" aria-label="Cerrar panel">×</button>
       <a class="brand" href="./index.html" title="Volver a las lecciones">
         <svg viewBox="0 0 88 70" aria-hidden="true" class="logo"><g><path class="waves" d="M32.5 48.9a16 16 0 0 1 23 0M22.4 39.2a30 30 0 0 1 43.2 0M12.4 29.4a44 44 0 0 1 63.2 0"/><circle class="dot" cx="44" cy="60" r="6"/></g></svg>
-        <div><strong>Ensy <span>Sp32</span></strong><small>Constructor</small></div>
+        <div><strong>Ensy <span>Sp32</span></strong><small>Constructor 3D</small></div>
       </a>
 
-      <div class="panel">
+      <div class="panel" id="panelBoard">
         <h2>Placa</h2>
         <select id="boardSelect" aria-label="Modelo de placa">
           <option value="esp32">ESP32 DevKit</option>
           <option value="esp32s3">ESP32-S3 DevKitC-1</option>
           <option value="esp8266">ESP8266 NodeMCU</option>
+          <option value="arduino">Arduino Uno R3</option>
         </select>
         <p class="hint" id="boardHint"></p>
       </div>
@@ -38,13 +40,13 @@
         </div>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="panelParts">
         <h2>Componentes</h2>
         <div class="parts" id="partsPalette"></div>
-        <p class="hint">Toca un componente y luego el tablero.</p>
+        <p class="hint">Toca un componente y luego el tablero. Cada pin explica su función al tocarlo.</p>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="panelTools">
         <h2>Herramientas</h2>
         <div class="tools">
           <button id="toolSelect" class="tool active" data-tool="select">Seleccionar</button>
@@ -61,7 +63,7 @@
         </div>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="panelProject">
         <h2>Proyecto</h2>
         <div class="tools actions">
           <button id="btnSave" class="secondary">Guardar</button>
@@ -77,12 +79,13 @@
       <details class="panel small help">
         <summary>Consejos de conexión</summary>
         <ul class="tips">
-          <li>Usa <b>Cablear</b> y toca un pin; luego otro pin.</li>
+          <li>Toca un pin para ver su nombre, su función y la conexión correcta.</li>
+          <li>En <b>Cablear</b>, toca un pin y luego otro para unirlos.</li>
           <li>Rojo = 3V3, negro = GND, otros colores para señales.</li>
           <li>Un LED siempre necesita una resistencia de 220–330 Ω.</li>
-          <li>ESP8266: ADC de 0–1 V (A0). ESP32: ADC de 3,3 V y 12 bits.</li>
-          <li>No alimentes motores o servos desde un GPIO: usa 3V3 y GND común.</li>
-          <li>Este tablero comprueba el cableado; no simula firmware real.</li>
+          <li>ESP8266: ADC de 0–1 V. ESP32: ADC de 3,3 V y 12 bits. Arduino Uno: 0–5 V y 10 bits.</li>
+          <li>No alimentes motores o servos desde un GPIO: usa 3V3/VIN y GND común.</li>
+          <li>Este visor comprueba el cableado; no simula firmware real.</li>
         </ul>
       </details>
     </aside>
@@ -90,9 +93,9 @@
     <main class="workspace">
       <header class="topbar">
         <div>
-          <p class="eyebrow">Sección de práctica libre</p>
+          <p class="eyebrow">Sección de práctica libre · visor 3D</p>
           <h1>Crea tu circuito desde cero</h1>
-          <p class="sub">Elige una placa, coloca componentes y conecta sus pines. El tablero comprueba el cableado y guarda tu diseño en este navegador.</p>
+          <p class="sub">Gira la placa, acerca el zoom y toca cualquier pin para ver qué hace y cómo se conecta. El tablero comprueba el cableado y guarda tu diseño en este navegador.</p>
         </div>
         <div class="top-actions">
           <a class="ghost" href="./index.html">← Lecciones</a>
@@ -102,28 +105,53 @@
 
       <div class="board-wrap">
         <div class="board-toolbar">
-          <span id="toolStatus">Herramienta: Seleccionar</span>
-          <span id="cursorStatus">x: 0 · y: 0</span>
+          <div class="toolbar-left">
+            <span id="toolStatus">Herramienta: Seleccionar</span>
+            <span id="cursorStatus">Toca un pin para ver su ayuda</span>
+          </div>
+          <div class="view-actions" role="toolbar" aria-label="Vista 3D y deshacer">
+            <button type="button" data-view-action="rotate-left" title="Girar a la izquierda" aria-label="Girar a la izquierda">↺</button>
+            <button type="button" data-view-action="rotate-right" title="Girar a la derecha" aria-label="Girar a la derecha">↻</button>
+            <button type="button" data-view-action="zoom-out" title="Alejar" aria-label="Alejar">−</button>
+            <button type="button" data-view-action="zoom-in" title="Acercar" aria-label="Acercar">+</button>
+            <button type="button" data-view-action="reset" title="Centrar vista" aria-label="Centrar vista">⛶</button>
+            <button type="button" data-view-action="labels" title="Mostrar u ocultar nombres de pines" aria-label="Nombres de pines" aria-pressed="false">Aa</button>
+            <span class="view-sep" aria-hidden="true"></span>
+            <button type="button" data-view-action="undo" id="btnUndoTop" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">↶</button>
+            <button type="button" data-view-action="redo" id="btnRedoTop" title="Rehacer (Ctrl+Shift+Z)" aria-label="Rehacer">↷</button>
+          </div>
         </div>
-        <svg id="board" viewBox="0 0 1200 760" xmlns="http://www.w3.org/2000/svg" tabindex="0" role="application" aria-label="Tablero de circuito: coloca componentes y conecta pines">
-          <defs>
-            <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-              <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e8dcc9" stroke-width="0.8"/>
-            </pattern>
-            <filter id="shadow" x="-8%" y="-8%" width="116%" height="130%">
-              <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#6b5a45" flood-opacity="0.18"/>
-            </filter>
-            <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
-              <feGaussianBlur stdDeviation="7" result="b"/>
-              <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-            </filter>
-          </defs>
-          <rect x="0" y="0" width="1200" height="760" fill="#fbf5ea"/>
-          <rect x="0" y="0" width="1200" height="760" fill="url(#grid)"/>
-          <g id="wiresLayer"></g>
-          <g id="partsLayer"></g>
-          <g id="drawLayer"></g>
-        </svg>
+        <div class="board-stage" id="boardStage">
+          <svg id="board" viewBox="0 0 1180 760" xmlns="http://www.w3.org/2000/svg" tabindex="0" role="application" aria-label="Visor 3D del circuito: gira con un dedo, acerca con dos dedos o con los botones, y toca los pines para ver su ayuda">
+            <defs>
+              <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
+                <path d="M 26 0 L 0 0 0 26" fill="none" stroke="#e2d3bd" stroke-width="0.9"/>
+              </pattern>
+              <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+                <feDropShadow dx="0" dy="7" stdDeviation="8" flood-color="#6b5a45" flood-opacity="0.22"/>
+              </filter>
+              <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="7"/>
+              </filter>
+              <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+                <feGaussianBlur stdDeviation="7" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <rect x="0" y="0" width="1180" height="760" fill="#fbf5ea"/>
+            <g id="groundLayer"></g>
+            <g id="wiresLayer"></g>
+            <g id="partsLayer"></g>
+            <g id="drawLayer"></g>
+          </svg>
+          <div class="stage-hint" id="stageHint" aria-hidden="true">Arrastra para girar · Pellizca o usa + / − para acercar</div>
+        </div>
+        <div class="stage-legend" aria-hidden="true">
+          <span><i class="dot red"></i> 3V3 / VIN</span>
+          <span><i class="dot grey"></i> GND</span>
+          <span><i class="dot gold"></i> GPIO</span>
+          <span><i class="dot blue"></i> Analógico</span>
+        </div>
       </div>
 
       <section class="info-grid">
@@ -171,6 +199,127 @@
       </section>
     </main>
   </div>
+
+  <!-- Ficha de un pin: nombre, función y conexión correcta -->
+  <aside class="pin-card" id="pinCard" role="dialog" aria-modal="false" aria-labelledby="pinCardTitle" hidden>
+    <header>
+      <div>
+        <p class="pin-role" id="pinCardRole">GPIO</p>
+        <h2 id="pinCardTitle">Pin</h2>
+      </div>
+      <button type="button" class="icon-btn" id="pinCardClose" aria-label="Cerrar ayuda del pin">×</button>
+    </header>
+    <p class="pin-function" id="pinCardFunction"></p>
+    <div class="pin-connection">
+      <b>Conexión correcta</b>
+      <p id="pinCardConnection"></p>
+    </div>
+    <div class="pin-actions">
+      <button type="button" class="primary" id="pinCardWire">Conectar este pin</button>
+      <button type="button" class="secondary" id="pinCardLevel" hidden>Poner HIGH</button>
+      <button type="button" class="secondary" id="pinCardUnwire" hidden>Quitar cables</button>
+    </div>
+    <p class="pin-tip">Truco: en la herramienta <b>Cablear</b>, toca este pin y luego el pin de destino.</p>
+  </aside>
+
+  <!-- Primer uso -->
+  <div class="modal" id="welcomeModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+      <p class="eyebrow">Bienvenido al constructor 3D</p>
+      <h2 id="welcomeTitle">Aprende conectando, sin miedo a equivocarte</h2>
+      <ol class="welcome-steps">
+        <li><b>Elige una placa.</b> ESP32, ESP32-S3, ESP8266 o Arduino Uno. Todas trabajan con lógica distinta: 3,3 V o 5 V.</li>
+        <li><b>Añade componentes.</b> Toca un componente de la lista y luego el tablero. El visor te explica sus pines la primera vez.</li>
+        <li><b>Conecta con Cablear.</b> Toca un pin y después otro. Si te equivocas, pulsa <b>Deshacer</b>.</li>
+        <li><b>Toca cualquier pin.</b> Verás su nombre, su función y la conexión correcta antes de cablear.</li>
+      </ol>
+      <div class="modal-actions">
+        <button type="button" class="primary" id="welcomeTemplate">Ver ejemplo: LED básico</button>
+        <button type="button" class="secondary" id="welcomeStart">Empezar de cero</button>
+      </div>
+      <label class="modal-check"><input type="checkbox" id="welcomeDontShow" /> No volver a mostrar esta introducción</label>
+    </div>
+  </div>
+
+  <!-- Ayuda de un componente -->
+  <div class="modal" id="partHelpModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="partHelpTitle">
+      <p class="eyebrow" id="partHelpKind">Componente</p>
+      <h2 id="partHelpTitle">Cómo conectar</h2>
+      <p class="part-help-intro" id="partHelpIntro"></p>
+      <ol class="welcome-steps" id="partHelpSteps"></ol>
+      <div class="part-help-pins" id="partHelpPins"></div>
+      <div class="modal-actions">
+        <button type="button" class="primary" id="partHelpWire">Empezar a cablear</button>
+        <button type="button" class="secondary" id="partHelpClose">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim" id="drawerScrim" hidden></div>
+
+  <!-- Barra inferior móvil con desbordamiento "Más" -->
+  <nav class="mobile-bar" aria-label="Herramientas del constructor">
+    <button type="button" data-mobile="board">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 7h8M8 10h3M8 14h3M8 17h8"/></svg>
+      <span>Placa</span>
+    </button>
+    <button type="button" data-mobile="parts">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><path d="M16.5 13v7M13 16.5h7"/></svg>
+      <span>Añadir</span>
+    </button>
+    <button type="button" data-mobile="wire">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="18" r="2.4"/><circle cx="19" cy="6" r="2.4"/><path d="M7 17c4.5-1.5 4.5-9.5 9.7-10.4"/></svg>
+      <span>Cablear</span>
+    </button>
+    <button type="button" data-mobile="undo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5"/><path d="M4 12h9a6 6 0 0 1 0 12"/></svg>
+      <span>Deshacer</span>
+    </button>
+    <button type="button" data-mobile="more" aria-haspopup="dialog" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+      <span>Más</span>
+    </button>
+  </nav>
+
+  <div class="sheet" id="moreSheet" role="dialog" aria-modal="true" aria-labelledby="moreTitle" hidden>
+    <header class="sheet-head">
+      <h2 id="moreTitle">Más opciones</h2>
+      <button type="button" class="icon-btn" id="moreClose" aria-label="Cerrar">×</button>
+    </header>
+    <div class="sheet-body">
+      <section>
+        <h3>Herramientas</h3>
+        <div class="sheet-grid">
+          <button type="button" data-more="select" class="secondary">Seleccionar</button>
+          <button type="button" data-more="delete" class="danger">Borrar</button>
+          <button type="button" data-more="rotate" class="secondary">Rotar 90°</button>
+          <button type="button" data-more="duplicate" class="secondary">Duplicar</button>
+        </div>
+      </section>
+      <section>
+        <h3>Proyecto</h3>
+        <div class="sheet-grid">
+          <button type="button" data-more="save" class="secondary">Guardar</button>
+          <button type="button" data-more="load" class="secondary">Cargar</button>
+          <button type="button" data-more="json" class="secondary">Exportar JSON</button>
+          <button type="button" data-more="import" class="secondary">Importar JSON</button>
+          <button type="button" data-more="png" class="secondary">Exportar imagen</button>
+          <button type="button" data-more="clear" class="danger">Limpiar tablero</button>
+        </div>
+      </section>
+      <section>
+        <h3>Ayuda y vista</h3>
+        <div class="sheet-grid">
+          <button type="button" data-more="help" class="secondary">Cómo conectar</button>
+          <button type="button" data-more="tutorial" class="secondary">Ver introducción</button>
+          <button type="button" data-more="reset" class="secondary">Centrar vista</button>
+          <button type="button" data-more="labels" class="secondary">Nombres de pines</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
   <script type="module" src="./builder.js"></script>
 </body>
 </html>

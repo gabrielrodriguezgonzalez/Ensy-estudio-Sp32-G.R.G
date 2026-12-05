@@ -1,6 +1,6 @@
 # Ensy estudio Sp32 G.R.G
 
-**Simulador de aprendizaje ESP32 / ESP32-S3 / ESP8266: 27 lecciones 3D, esquemas, código y monitor serie. PWA instalable + APK Android. Proyecto vinculado a [Sp32 Studio G.R.G](https://github.com/gabrielrodriguezgonzalez/Sp32-Studio-G.R.G).**
+**Simulador de aprendizaje ESP32 / ESP32-S3 / ESP8266 / Arduino: 32 lecciones 3D, esquemas, código y monitor serie. PWA instalable + APK Android. Proyecto vinculado a [Sp32 Studio G.R.G](https://github.com/gabrielrodriguezgonzalez/Sp32-Studio-G.R.G).**
 
 [![Abrir la PWA](https://img.shields.io/badge/abrir_la_PWA-gh--pages-1f6feb?style=for-the-badge)](https://gabrielrodriguezgonzalez.github.io/Ensy-estudio-Sp32-G.R.G/)
 [![Descargar APK](https://img.shields.io/badge/descargar-APK-2ea44f?style=for-the-badge)](https://github.com/gabrielrodriguezgonzalez/Ensy-estudio-Sp32-G.R.G/releases/latest)
@@ -18,12 +18,12 @@
 
 ## ¿Qué incluye?
 
-- **27 lecciones interactivas**: 20 lecciones originales del curso ESP32 + 7 lecciones ampliadas (BME280, MQTT, batería/sueño profundo, microSD y domótica).
+- **32 lecciones interactivas**: 20 lecciones originales del curso ESP32 + 12 lecciones ampliadas (BME280, MQTT, batería/sueño profundo, microSD, domótica, gas, humedad de suelo, NeoPixel, DHT22 y motor CC).
 - **Placa 3D interactiva**: arrastra o usa WASD/Q/E/rueda para explorar; haz clic en componentes para inspeccionarlos.
 - **Cableado y esquemas** por lección, con notas de seguridad.
 - **Editor de código Arduino** con botón *Run* y monitor serie simulado.
-- **Constructor de circuitos libre**: crea tu propio tablero desde cero, coloca componentes, cablea pines, comprueba cortos/polaridad, activa GPIO y guarda o exporta el diseño (JSON/PNG).
-- **Selector de placa**: ESP32 DevKit, ESP32-S3 y ESP8266 NodeMCU (ficha y enlace al laboratorio ESP32-S3 de Sp32 Studio).
+- **Constructor de circuitos libre**: visor 3D con giro, zoom, deshacer/rehacer, ayuda por pin, guía para principiantes y componentes nuevos; comprueba cortos/polaridad, activa GPIO y guarda o exporta el diseño (JSON/PNG).
+- **Selector de placa**: ESP32 DevKit, ESP32-S3, ESP8266 NodeMCU y Arduino Uno R3 (ficha y enlace al laboratorio ESP32-S3 de Sp32 Studio).
 - **21 idiomas**, progreso guardado localmente y diseño adaptable a móvil.
 - **PWA instalable** con service worker para uso offline.
 - **APK Android** WebView que sirve la PWA desde assets, sin depender de internet.

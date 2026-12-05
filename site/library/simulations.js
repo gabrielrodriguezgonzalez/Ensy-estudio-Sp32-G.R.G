@@ -336,6 +336,192 @@ export function createModel(kind, {
       emit("STOP: latch frozen; Run starts a fresh simulated controller");
     });
   }
+  if (kind === "gas") {
+    Object.assign(state, { alarm: false, warmupMs: 6000, cycles: 0 });
+    let last = "";
+    const step = dt => {
+      const ppm = Number(params.gas), threshold = Number(params.threshold);
+      state.ppm = ppm;
+      state.threshold = threshold;
+      if (!Number.isFinite(ppm) || !Number.isFinite(threshold)) {
+        failure("Gas level and threshold must be finite numbers");
+        state.alarm = false;
+        state.phase = "invalid input";
+      } else if (state.warmupMs > 0) {
+        state.warmupMs = Math.max(0, state.warmupMs - dt);
+        state.phase = "warming up";
+      } else {
+        const previous = state.alarm;
+        if (!state.alarm && ppm >= threshold) state.alarm = true;
+        else if (state.alarm && ppm <= threshold - 40) state.alarm = false;
+        state.phase = state.alarm ? "alarm" : "normal";
+        if (previous !== state.alarm) {
+          state.cycles++;
+          emit(`ALARM ${state.alarm ? "ON" : "OFF"}: ${ppm} ppm, threshold ${threshold} ppm`);
+        }
+      }
+      display(["MQ-2 DEMO", state.warmupMs > 0 ? "WARMING UP" :
+        state.alarm ? "ALARM" : "NORMAL", `${ppm} ppm`, `limit ${threshold} ppm`]);
+      const reading = `${ppm}/${threshold}/${state.phase}/${state.alarm}`;
+      const changed = reading !== last;
+      last = reading;
+      return changed;
+    };
+    step(0);
+    return model(step, () => {
+      state.alarm = false;
+      display(["MQ-2 DEMO", "STOPPED", "ALARM OFF", "NOT CERTIFIED"]);
+      emit("STOP: alarm output OFF; Run starts a fresh warm-up period");
+    });
+  }
+
+  if (kind === "soil") {
+    Object.assign(state, { pumpOn: false, runtime: 0, cycles: 0, blocked: false });
+    let last = "";
+    const step = dt => {
+      const moisture = Number(params.moisture);
+      const on = Number(params.onBelow), off = Number(params.offAbove);
+      const max = Number(params.maxSeconds);
+      state.moisture = moisture;
+      state.onBelow = on;
+      state.offAbove = off;
+      if (!Number.isFinite(moisture) || !Number.isFinite(on) ||
+          !Number.isFinite(off) || !Number.isFinite(max) || off <= on) {
+        failure("The stop threshold must be above the start threshold");
+        state.pumpOn = false;
+        state.phase = "invalid thresholds";
+      } else {
+        state.error = null;
+        if (state.blocked && moisture >= off) {
+          state.blocked = false;
+          emit("FAULT CLEARED: moisture reached the stop threshold");
+        }
+        if (!state.blocked && !state.pumpOn && moisture <= on) {
+          state.pumpOn = true;
+          state.runtime = 0;
+          state.cycles++;
+          emit(`PUMP ON: ${moisture}% <= ${on}% start threshold`);
+        }
+        if (state.pumpOn && moisture >= off) {
+          state.pumpOn = false;
+          state.runtime = 0;
+          emit(`PUMP OFF: ${moisture}% >= ${off}% stop threshold`);
+        }
+        if (state.pumpOn) {
+          state.runtime += Math.max(0, dt) / 1000;
+          if (state.runtime >= max) {
+            state.pumpOn = false;
+            state.blocked = true;
+            failure(`Pump stopped by the ${max} s maximum run timer; add water above ${off}% to clear`);
+          }
+        }
+        state.phase = state.blocked ? "fault: check probe" : state.pumpOn ? "pump on" : "pump off";
+      }
+      display(["WATERING DEMO", `${moisture}% SOIL`, state.pumpOn ? "PUMP ON" : "PUMP OFF",
+        state.blocked ? "FAULT" : `run ${state.runtime.toFixed(1)} s`]);
+      const reading = `${moisture}/${on}/${off}/${state.pumpOn}/${state.blocked}/${state.runtime.toFixed(1)}`;
+      const changed = reading !== last;
+      last = reading;
+      return changed;
+    };
+    step(0);
+    return model(step, () => {
+      state.pumpOn = false;
+      display(["WATERING DEMO", "STOPPED", "PUMP OFF", "LOW VOLTAGE ONLY"]);
+      emit("STOP: pump output OFF; Run starts a fresh controller");
+    });
+  }
+
+  if (kind === "neopixel") {
+    const palette = ["#ff2d2d", "#ff9f1a", "#ffe94a", "#39d353",
+      "#2ec5ff", "#5a6bff", "#b45cff", "#ff4fd8"];
+    const solid = { warm: "#ffd6a0", red: "#ff2020", green: "#20ff60", blue: "#2060ff" };
+    const rgb = hex => [parseInt(hex.slice(1, 3), 16),
+      parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+    Object.assign(state, { pattern: "rainbow", brightness: 60, color: "warm", pixels: [] });
+    const step = () => {
+      const pattern = String(params.pattern);
+      const brightness = Math.max(0, Math.min(100, Number(params.brightness))) / 100;
+      const base = solid[params.color] ?? solid.warm;
+      const frame = Math.floor(elapsed / 120);
+      state.pattern = pattern;
+      state.brightness = Math.round(brightness * 100);
+      state.color = params.color;
+      state.pixels = Array.from({ length: 8 }, (_, index) => {
+        let colour = "#000000";
+        if (pattern === "solid") colour = base;
+        else if (pattern === "chase") colour = (index + frame) % 8 === 0 ? base : "#000000";
+        else if (pattern === "rainbow") colour = palette[(index + frame) % palette.length];
+        return rgb(colour).map(value => Math.round(value * brightness));
+      });
+      display(["NEOPIXEL", pattern.toUpperCase(), `${state.brightness}%`,
+        pattern === "solid" ? String(params.color).toUpperCase() : "8 PIXELS"]);
+      return true;
+    };
+    step();
+    return model(step, () => {
+      state.pixels = Array.from({ length: 8 }, () => [0, 0, 0]);
+      display(["NEOPIXEL", "STOPPED", "OFF", "8 PIXELS"]);
+      emit("STOP: simulated strip pixels OFF");
+    });
+  }
+
+  if (kind === "dht") {
+    const step = () => {
+      const temperature = Number(params.temperature);
+      const humidity = Math.max(0, Math.min(100, Number(params.humidity)));
+      state.temperature = temperature;
+      state.humidity = humidity;
+      state.dewPoint = temperature - (100 - humidity) / 5;
+      const f = temperature * 9 / 5 + 32;
+      let heatF = f;
+      if (f >= 80 && humidity >= 40) {
+        heatF = -42.379 + 2.04901523 * f + 10.14333127 * humidity -
+          .22475541 * f * humidity - .00683783 * f * f -
+          .05481717 * humidity * humidity + .00122874 * f * f * humidity +
+          .00085282 * f * humidity * humidity - .00000199 * f * f * humidity * humidity;
+      }
+      state.heatIndex = (heatF - 32) * 5 / 9;
+      state.phase = humidity > 80 ? "humid" : temperature > 30 ? "hot" : "comfortable";
+      display(["DHT22 DEMO", `${temperature.toFixed(1)} C`, `${humidity.toFixed(0)} % RH`,
+        `dew ${state.dewPoint.toFixed(1)} C`]);
+      const reading = `${temperature}/${humidity}`;
+      const changed = reading !== state.__reading;
+      state.__reading = reading;
+      return changed;
+    };
+    step();
+    return model(step, () => {
+      display(["DHT22 DEMO", "STOPPED", "NO SENSOR", "SIMULATED"]);
+      emit("STOP: simulated readings frozen");
+    });
+  }
+
+  if (kind === "motor") {
+    Object.assign(state, { rpm: 0, current: 0, direction: "forward", voltage: 12 });
+    let last = "";
+    const step = () => {
+      const speed = Math.max(0, Math.min(100, Number(params.speed)));
+      const direction = params.direction === "reverse" ? "reverse" : "forward";
+      state.speed = Math.round(speed);
+      state.direction = direction;
+      state.rpm = Math.round(speed * 30);
+      state.current = Number((.12 + speed * .028).toFixed(2));
+      state.phase = speed === 0 ? "coasting" : direction;
+      display(["L298N DEMO", direction.toUpperCase(), `${state.rpm} rpm`,
+        `${state.current.toFixed(2)} A`]);
+      const reading = `${speed}/${direction}`;
+      const changed = reading !== last;
+      last = reading;
+      return changed;
+    };
+    step();
+    return model(step, () => {
+      display(["L298N DEMO", "STOPPED", "0 rpm", "0.00 A"]);
+      emit("STOP: simulated motor output OFF");
+    });
+  }
+
   throw new Error(`Unsupported library simulation: ${kind}`);
 
   function model(step, onStop) {
@@ -361,7 +547,9 @@ export function createLibrarySimulation(mode, context) {
   const kind = mode.slice("library:".length);
   const screens = { climate: "climate-display", mqtt: "mqtt-dashboard",
     battery: "battery-divider", sdlogger: "sd-display", hallway: "hallway-light",
-    ventilation: "vent-fan", leak: "leak-alert" };
+    ventilation: "vent-fan", leak: "leak-alert", gas: "gas-sensor",
+    soil: "soil-display", neopixel: "neopixel-display", dht: "dht-display",
+    motor: "motor-display" };
   const model = createModel(kind, {
     params: context.params, out: context.out, storage: {
       getItem: key => window.localStorage.getItem(key),
@@ -387,6 +575,20 @@ export function createLibrarySimulation(mode, context) {
         led.emissiveIntensity = model.state.lamp ? 1.62 : .12;
         if (led.userData.glow) led.userData.glow.material.opacity = model.state.lamp ? .75 : 0;
       }
+      if (kind === "soil" && model.state.pumpOn &&
+          !document.documentElement.classList.contains("reduce-motion")) {
+        const rotor = context.parts.get("soil-pump")?.group.userData.rotor;
+        if (rotor) { rotor.rotation.y += dt * .005; changed = true; }
+      }
+      if (kind === "motor" && model.state.speed > 0 &&
+          !document.documentElement.classList.contains("reduce-motion")) {
+        const rotor = context.parts.get("motor-unit")?.group.userData.rotor;
+        if (rotor) {
+          const direction = model.state.direction === "reverse" ? -1 : 1;
+          rotor.rotation.x += direction * dt * .005 * (model.state.speed / 100);
+          changed = true;
+        }
+      }
       return changed;
     },
     stop() { model.stop(); applyOutputs(); },
@@ -395,5 +597,24 @@ export function createLibrarySimulation(mode, context) {
     if (kind === "hallway") context.parts.get("hallway-light").group.userData.setOn(model.state.lightOn);
     if (kind === "ventilation") context.parts.get("vent-fan").group.userData.setOn(model.state.fanOn);
     if (kind === "leak") context.parts.get("leak-alert").group.userData.setOn(model.state.latched);
+    if (kind === "gas") context.parts.get("gas-alert")?.group.userData.setOn(model.state.alarm);
+    if (kind === "soil") {
+      context.parts.get("soil-relay")?.group.userData.setOn(model.state.pumpOn);
+      context.parts.get("soil-pump")?.group.userData.setOn(model.state.pumpOn);
+    }
+    if (kind === "neopixel") {
+      const pixels = context.parts.get("neopixel-strip")?.group.userData.pixels ?? [];
+      model.state.pixels?.forEach((rgb, index) => {
+        const mesh = pixels[index];
+        if (!mesh) return;
+        const red = rgb[0] / 255, green = rgb[1] / 255, blue = rgb[2] / 255;
+        mesh.material.color.setRGB(red, green, blue);
+        mesh.material.emissive.setRGB(red, green, blue);
+        mesh.material.emissiveIntensity = 1.1;
+      });
+    }
+    if (kind === "motor") {
+      context.parts.get("motor-unit")?.group.userData.setOn(model.state.speed > 0);
+    }
   }
 }

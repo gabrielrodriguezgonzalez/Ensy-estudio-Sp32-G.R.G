@@ -326,7 +326,222 @@ export function registerLibraryScenes(registry, views, three) {
     wire("leak-reset-input", "G33", point(resetAt, -4), colors.green, { arch: 12 }),
     wire("leak-reset-ground", "GND2", point(resetAt, 4), colors.ground, { arch: 8 }),
   ] };
-  for (const id of ["climate", "mqtt", "battery", "sdlogger", "hallway", "ventilation", "leak"]) {
+  const gasAt = [68, -4, 29], buzzerAt = [112, -4, -25], gasLedAt = [-32, -4, 29];
+  registry.gas = { parts: [
+    at("gas-sensor", gasAt, params => component("MQ-2 gas sensor",
+      "Simulated gas response with a warm-up delay. Not a certified detector.", group => {
+        box(group, 31, 1.5, 27, "#2a5f8a");
+        const can = new Mesh(new CylinderGeometry(9, 9, 8, 20),
+          new Material({ color: "#b9c1c7", roughness: .55, metalness: .5 }));
+        can.position.set(0, 5.5, -3);
+        group.add(can);
+        for (const z of [-6, -3, 0]) box(group, 12, .35, .8, "#7d878e", 0, 9, z);
+        pins(group, ["VCC", "GND", "DO", "AO"], 27);
+        group.userData.display = surface(group, 27, 10, 1.7, 9,
+          ["MQ-2", `${params.gas} ppm`], "#2a5f8a", "#ffffff");
+      }), { apply: (group, params) =>
+      group.userData.display(["MQ-2", `${params.gas} ppm`]) }),
+    at("gas-buzzer", buzzerAt, () => component("Piezo buzzer",
+      "Driven through a transistor from GPIO 25. A GPIO cannot supply a 5 V buzzer directly.", group => {
+        box(group, 19, 1.5, 19, "#315879");
+        const body = new Mesh(new CylinderGeometry(8, 8, 8, 20),
+          new Material({ color: "#202a33", roughness: .6 }));
+        body.position.y = 5.5;
+        group.add(body);
+        box(group, 8, .5, 8, "#5c6a76", 0, 9.5);
+        pins(group, ["VCC", "IN", "GND"], 19);
+      })),
+    at("gas-alert", gasLedAt, () => indicator("Gas alarm LED",
+      "Small local red indicator. It clears below the release threshold.", "#eb573f")),
+    ...connections("gas-sensor", gasAt, [
+      ["5V", colors.red], ["GND", colors.ground], ["G34", colors.green],
+    ]),
+    ...connections("gas-buzzer", buzzerAt, [
+      ["5V", colors.red], ["G25", colors.orange], ["GND", colors.ground],
+    ]),
+    ...connections("gas-led", gasLedAt, [["G26", colors.orange], ["GND2", colors.ground]]),
+  ] };
+
+  const soilProbeAt = [66, -4, 30], relayAt = [108, -4, -25];
+  const pumpAt = [-34, -4, -29], soilDisplayAt = [-33, -4, 30];
+  registry.soil = { parts: [
+    at("soil-probe", soilProbeAt, () => component("Capacitive soil probe",
+      "Simulated 0-100 % moisture. Lower the value below the start threshold.", group => {
+        box(group, 26, 1.5, 21, colors.green);
+        box(group, 18, 1, 6, "#d7e7df", 0, 1.5, -3);
+        for (const x of [-6, 6]) box(group, 3, 1.2, 28, "#c8b06a", x, 1.5, -15);
+        box(group, 6, 2, 4, "#b9c1c7", 0, 1.5, 7, .6);
+        pins(group, ["VCC", "AO", "GND"], 21);
+        group.userData.display = surface(group, 23, 8, 1.7, 6,
+          ["SOIL", "SIM"], colors.green, "#ffffff");
+      })),
+    at("soil-relay", relayAt, () => component("Relay module",
+      "Active-LOW input on GPIO 26. Keep the pump supply separate from the board.", group => {
+        box(group, 34, 1.5, 28, "#2c5f8c");
+        const relay = new Mesh(new BoxGeometry(15, 9, 13),
+          new Material({ color: "#1b2f52", roughness: .55 }));
+        relay.position.set(-7, 6, -3);
+        group.add(relay);
+        const led = new Mesh(new BoxGeometry(2.4, 1, 2.4),
+          new Material({ color: "#5a1c14", emissive: "#eb573f", emissiveIntensity: .02 }));
+        led.position.set(10, 2, 7);
+        group.add(led);
+        pins(group, ["IN", "GND", "5V"], 28);
+        group.userData.setOn = on => {
+          led.material.emissiveIntensity = on ? 1.4 : .02;
+          led.material.color.set(on ? "#eb573f" : "#5a1c14");
+          group.userData.on = on;
+        };
+      })),
+    at("soil-pump", pumpAt, () => component("Low-voltage pump",
+      "External pump model. The relay switches its supply; never a GPIO.", group => {
+        box(group, 22, 5, 18, "#3f596d");
+        cylinder(group, 8, 9, "#aeb8bf", 0, 5, 0);
+        const rotor = new Object3D();
+        rotor.position.set(0, 15, 0);
+        group.add(rotor);
+        for (let i = 0; i < 4; i++) {
+          const blade = box(rotor, 11, 1, 3, "#d5dde1", 0, 0);
+          const angle = i * Math.PI / 2;
+          blade.position.x = Math.cos(angle) * 5;
+          blade.position.z = Math.sin(angle) * 5;
+          blade.rotation.y = -angle;
+        }
+        box(group, 4, 3, 4, "#c7a478", 0, 5, 8);
+        group.userData.rotor = rotor;
+        group.userData.display = surface(group, 18, 7, 5.5, -1,
+          ["PUMP", "OFF"], "#3f596d", "#d7e7ed");
+        group.userData.setOn = on => {
+          group.userData.on = on;
+          group.userData.display(["PUMP", on ? "ON" : "OFF"]);
+        };
+      })),
+    at("soil-display", soilDisplayAt, () => screen("Watering monitor",
+      "Software display; the probe and relay are the only wired parts.",
+      ["SOIL DEMO", "Run to read"], 39, 31)),
+    ...connections("soil-probe", soilProbeAt, [
+      ["3V3", colors.red], ["G34", colors.green], ["GND", colors.ground],
+    ]),
+    ...connections("soil-relay", relayAt, [
+      ["G26", colors.orange], ["GND", colors.ground], ["5V", colors.red],
+    ]),
+    wire("soil-pump-power", point(relayAt, 8, 3, -12), point(pumpAt, 8, 5, 5), colors.red, { arch: 14 }),
+    wire("soil-pump-ground", point(relayAt, 12, 2, -12), point(pumpAt, 10, 2, -4), colors.ground, { arch: 10 }),
+  ] };
+
+  const stripAt = [69, -4, 32], stripSupplyAt = [-33, -4, -28];
+  registry.neopixel = { parts: [
+    at("neopixel-strip", stripAt, () => component("8-pixel addressable strip",
+      "One data wire, eight RGB pixels. The model animates the same patterns.", group => {
+        box(group, 70, 1.5, 15, "#1d2b36");
+        const pixels = [];
+        for (let i = 0; i < 8; i++) {
+          const material = new Material({ color: "#26313a", emissive: "#000000",
+            emissiveIntensity: .02, roughness: .35 });
+          const mesh = new Mesh(new BoxGeometry(6.4, 2.2, 9), material);
+          mesh.position.set(-28 + i * 8, 2.7, 0);
+          group.add(mesh);
+          pixels.push(mesh);
+        }
+        group.userData.pixels = pixels;
+        group.userData.display = surface(group, 42, 9, 2, 10,
+          ["NEOPIXEL", "8 PIXELS"], "#1d2b36", "#ffffff");
+      })),
+    at("neopixel-supply", stripSupplyAt, () => component("5 V strip supply",
+      "Size the supply for the strip current and share ground with the board.", group => {
+        box(group, 25, 9, 19, "#d7caba");
+        surface(group, 22, 14, 9.1, 0, ["5 V", "STRIP"], "#d7caba", "#2f3547");
+      })),
+    at("neopixel-display", [110, -4, -23], () => screen("Pattern monitor",
+      "Software preview only; no physical LED strip is connected.",
+      ["NEOPIXEL", "Run to light"], 39, 31)),
+    ...connections("neopixel-strip", stripAt, [
+      ["G5", colors.green], ["5V", colors.red], ["GND", colors.ground],
+    ]),
+    ...connections("neopixel-supply", stripSupplyAt, [
+      ["5V", colors.red], ["GND", colors.ground],
+    ]),
+  ] };
+
+  const dhtAt = [67, -4, 30], dhtOledAt = [110, -4, -24];
+  registry.dht = { parts: [
+    at("dht-sensor", dhtAt, params => component("DHT22 sensor",
+      "Temperature and humidity on one data pin. Move the sliders to change the model.", group => {
+        box(group, 25, 1.5, 23, "#e6e0d4");
+        box(group, 18, 6, 16, "#f7f4ee", 0, 1.5, -2);
+        for (let i = 0; i < 5; i++) box(group, 12, .5, 1.2, "#aeb6b8", 0, 4, -8 + i * 3);
+        pins(group, ["VCC", "DATA", "GND"], 23);
+        group.userData.display = surface(group, 22, 8, 1.7, 9,
+          ["DHT22", `${params.temperature} C`], "#e6e0d4", "#2f3547");
+      }), { apply: (group, params) =>
+      group.userData.display(["DHT22", `${params.temperature} C`]) }),
+    at("dht-display", dhtOledAt, () => screen("Weather display",
+      "Simulated OLED showing temperature, humidity, dew point and heat index.",
+      ["DHT22 DEMO", "Run to read"], 39, 31)),
+    ...connections("dht-sensor", dhtAt, [
+      ["3V3", colors.red], ["G4", colors.green], ["GND", colors.ground],
+    ]),
+    ...connections("dht-oled", dhtOledAt, [
+      ["3V3", colors.red], ["G21", colors.blue], ["G22", colors.purple],
+    ]),
+  ] };
+
+  const motorDriverAt = [66, -4, -29], motorAt = [112, -4, 31];
+  const motorSupplyAt = [-33, -4, -29], motorDisplayAt = [-32, -4, 31];
+  registry.motor = { parts: [
+    at("motor-driver", motorDriverAt, () => component("L298N motor driver",
+      "Two direction pins and a PWM enable. External motor supply with common ground.", group => {
+        box(group, 36, 1.5, 30, "#9d2c25");
+        const heatsink = new Mesh(new BoxGeometry(18, 7, 10),
+          new Material({ color: "#aeb8bf", roughness: .4, metalness: .65 }));
+        heatsink.position.set(-5, 5, -4);
+        group.add(heatsink);
+        for (const [x, z] of [[10, -9], [10, 4], [-12, 10]]) {
+          box(group, 6, 2.5, 5, "#25313b", x, 1.5, z);
+        }
+        pins(group, ["ENA", "IN1", "IN2", "GND"], 30);
+        group.userData.display = surface(group, 30, 8, 1.7, 9,
+          ["L298N", "PWM DRIVE"], "#f1d7c8", "#2f3547");
+      })),
+    at("motor-unit", motorAt, () => component("DC motor",
+      "External 12 V motor. Never power it from a GPIO or the board regulator.", group => {
+        const body = new Mesh(new CylinderGeometry(9, 9, 20, 20),
+          new Material({ color: "#8d9aa4", roughness: .45, metalness: .5 }));
+        body.rotation.z = Math.PI / 2;
+        body.position.y = 10;
+        group.add(body);
+        box(group, 27, 2, 12, "#4a5b68", 0, 0, 0);
+        const rotor = new Object3D();
+        rotor.position.set(14, 10, 0);
+        group.add(rotor);
+        for (let i = 0; i < 5; i++) {
+          const blade = box(rotor, 1, 8, 2.6, "#d5dde1", 0, 0);
+          blade.rotation.x = i * Math.PI / 2.5;
+        }
+        group.userData.rotor = rotor;
+        group.userData.display = surface(group, 24, 8, 2.2, 7,
+          ["MOTOR", "SIM"], "#4a5b68", "#d7e7ed");
+        group.userData.setOn = on => { group.userData.on = on; };
+      })),
+    at("motor-supply", motorSupplyAt, () => component("External 12 V supply",
+      "Sized for the motor stall current; not a logic supply.", group => {
+        box(group, 26, 10, 20, "#d7caba");
+        surface(group, 23, 15, 10.1, 0, ["12 V", "MOTOR"], "#d7caba", "#2f3547");
+      })),
+    at("motor-display", motorDisplayAt, () => screen("Motor monitor",
+      "Software display; speed, direction and current are calculated.",
+      ["L298N DEMO", "Run to drive"], 39, 31)),
+    ...connections("motor-driver", motorDriverAt, [
+      ["G14", colors.purple], ["G26", colors.blue], ["G27", colors.orange], ["GND", colors.ground],
+    ]),
+    wire("motor-driver-a", point(motorDriverAt, 14, 3, 15), point(motorAt, -10, 10, 0), colors.red, { arch: 12 }),
+    wire("motor-driver-b", point(motorDriverAt, 10, 3, 15), point(motorAt, -10, 10, 0), colors.ground, { arch: 16 }),
+    wire("motor-supply-power", point(motorSupplyAt, 5, 3, 10), point(motorDriverAt, -14, 3, 15), colors.red, { arch: 14 }),
+    wire("motor-supply-ground", point(motorSupplyAt, 9, 2, 10), "GND2", colors.ground, { arch: 10 }),
+  ] };
+
+  for (const id of ["climate", "mqtt", "battery", "sdlogger", "hallway", "ventilation", "leak",
+    "gas", "soil", "neopixel", "dht", "motor"]) {
     views[id] = { target: [42, 0, 0], zoom: 5.8, frame: [4, 0, 164, 113] };
   }
   for (const id of ["hallway", "ventilation", "leak"]) {

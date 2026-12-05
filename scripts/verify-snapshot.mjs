@@ -27,7 +27,7 @@ assert((await readFile("site/customizations.css", "utf8")).length > 100);
 const entry = snapshot.files.find(file => /^assets\/index-.*\.js$/.test(file.path));
 const js = await readFile(path.join("site", ...entry.path.split("/")), "utf8");
 assert.equal([...js.matchAll(/cardTitle:`/g)].length, 20, "Expected 20 lessons");
-assert.equal(newLessons.length, 7);
+assert.equal(newLessons.length, 12);
 for (const lesson of newLessons) {
   assert((await readFile(`site/library/thumbnails/${lesson.id}.png`)).length > 1024,
     `Missing/empty ${lesson.id} 3D thumbnail`);

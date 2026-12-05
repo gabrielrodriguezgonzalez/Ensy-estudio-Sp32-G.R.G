@@ -38,6 +38,11 @@ export function installLibraryUI({ app, code }) {
     hallway: '<button data-action="motion">Motion pulse</button>',
     ventilation: '<button data-action="humid">Add humidity</button><button data-action="dryAir">Dry air</button>',
     leak: '<button data-action="wet">Wet probe</button><button data-action="dryProbe">Dry probe</button><button data-action="reset">Reset alert</button>',
+    gas: '<button data-action="gasPulse">Gas pulse</button>',
+    soil: '<button data-action="water">Add water</button><button data-action="drySoil">Dry soil</button>',
+    neopixel: '<button data-action="nextPattern">Next pattern</button>',
+    dht: "",
+    motor: '<button data-action="reverse">Reverse</button>',
   };
   const homeLessons = newLessons.filter(lesson => lesson.category === "Home automation");
   const jump = document.createElement("button");
@@ -70,6 +75,20 @@ export function installLibraryUI({ app, code }) {
     else if (action === "dryAir") app.setParam("humidity", app.state.values.offThreshold - 5);
     else if (action === "wet") app.setParam("wet", true);
     else if (action === "dryProbe") app.setParam("wet", false);
+    else if (action === "gasPulse") app.setParam("gas",
+      Math.min(1000, Number(app.state.values.gas) + 250));
+    else if (action === "water") app.setParam("moisture",
+      Math.min(100, Number(app.state.values.moisture) + 15));
+    else if (action === "drySoil") app.setParam("moisture",
+      Math.max(0, Number(app.state.values.moisture) - 15));
+    else if (action === "nextPattern") {
+      const param = app.state.lesson.params.find(item => item.key === "pattern");
+      if (param?.options?.length) {
+        const index = param.options.findIndex(option => option.value === app.state.values.pattern);
+        app.setParam("pattern", param.options[(index + 1) % param.options.length].value);
+      }
+    } else if (action === "reverse") app.setParam("direction",
+      app.state.values.direction === "reverse" ? "forward" : "reverse");
     else if (action === "export") {
       const state = app.stage.sim?.state ?? latest.get("sdlogger");
       if (!state?.records?.length) {
@@ -137,6 +156,16 @@ export function installLibraryUI({ app, code }) {
         `${result.phase} | ${result.humidity}% RH | ON >= ${result.onThreshold}%, OFF <= ${result.offThreshold}% | ${result.switches} switches${result.error ? ` | ${result.error}` : ""}`;
       if (lesson.id === "leak") status =
         `${result.phase} | ${result.error ?? (result.latched ? "Dry probe, then reset." : "No alert")} | ${result.rejectedResets} rejected resets`;
+      if (lesson.id === "gas") status =
+        `${result.phase} | ${result.ppm} ppm | limit ${result.threshold} ppm | alarm ${result.alarm ? "ON" : "OFF"} | ${result.cycles} trips`;
+      if (lesson.id === "soil") status =
+        `${result.phase} | soil ${result.moisture}% | pump ${result.pumpOn ? "ON" : "OFF"} | ${result.runtime.toFixed(1)} s run | ${result.cycles} cycles${result.error ? ` | ${result.error}` : ""}`;
+      if (lesson.id === "neopixel") status =
+        `${result.pattern} | brightness ${result.brightness}% | 8 simulated pixels | ${result.color}`;
+      if (lesson.id === "dht") status =
+        `${result.temperature.toFixed(1)} C | ${result.humidity.toFixed(0)} % RH | dew point ${result.dewPoint.toFixed(1)} C | heat index ${result.heatIndex.toFixed(1)} C`;
+      if (lesson.id === "motor") status =
+        `${result.phase} | ${result.speed}% | ${result.rpm} rpm | ${result.current.toFixed(2)} A at ${result.voltage} V model supply`;
     }
     if (status !== lastStatus) {
       panel.querySelector(".library-status").textContent = status;

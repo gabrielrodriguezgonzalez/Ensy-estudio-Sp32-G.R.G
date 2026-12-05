@@ -130,3 +130,277 @@ html.compact .lesson-step {
 .credit-link-studio .credit-x{fill:none;stroke:currentColor}
 .app-foot .credit-link-studio{justify-content:center}
 @media (max-width: 900px){.board-select{margin-top:8px} #board-model-select{max-width:100%;font-size:12px}}
+
+/* ── Compact phone layout ─────────────────────────────────────────────── */
+/* The board summary is a long single line in the wide layout; on a phone it
+   must wrap instead of widening the whole page. */
+.brand-text p.board-note {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+html.compact .brand-text p:not(.board-note) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+html.compact .board-select {
+  margin-top: 6px;
+}
+
+html.compact .board-note {
+  margin-top: 6px;
+  padding: 7px 9px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+html.compact .code-card,
+html.compact .code-wrap,
+html.compact .code,
+html.compact .info-card,
+html.compact .schematic-card {
+  max-width: 100%;
+  min-width: 0;
+}
+
+html.compact .lesson-list {
+  margin-inline: clamp(20px, 7vw, 40px);
+}
+
+@media (max-width: 420px) {
+  html.compact .board-select-label {
+    display: none;
+  }
+
+  html.compact #board-model-select {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+/* ── Bottom bar: "Más" overflow ────────────────────────────────────────── */
+.side-more {
+  display: none;
+}
+
+.side-more-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  border: 1.5px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.side-more-btn:focus-visible {
+  outline: 2px solid var(--accent, #c24d0e);
+  outline-offset: 2px;
+}
+
+@media (max-width: 700px) {
+  /* Reference, Settings and Language move into the sheet. */
+  html.compact .side-nav > li:nth-child(5),
+  html.compact .side-nav > li:nth-child(6),
+  html.compact .side-nav > li:nth-child(7) {
+    display: none;
+  }
+
+  html.compact .side-nav > li.side-more {
+    display: block;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  html.compact .side-more-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    height: 56px;
+    border-radius: 12px;
+  }
+
+  html.compact .side-more-btn svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: var(--navy-2, #3f3428);
+    stroke-width: 2.1px;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  html.compact .side-more-btn .side-label {
+    display: block;
+    font-size: 10.5px;
+    line-height: 12px;
+    color: #686b6c;
+  }
+
+  html.compact .side-more-btn[aria-expanded="true"] {
+    border-color: var(--line, #ddd0bd);
+    background: var(--card, #fffaf2);
+  }
+}
+
+@media (orientation: landscape) and (height <= 600px) {
+  html.compact .side-more-btn {
+    width: 48px;
+    height: 46px;
+  }
+
+  html.compact .side-more-btn svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  html.compact .side-more-btn .side-label {
+    display: none;
+  }
+}
+
+/* ── "Más" bottom sheet ───────────────────────────────────────────────── */
+.more-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.more-sheet[hidden] {
+  display: none;
+}
+
+.more-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: #2a21184d;
+  backdrop-filter: blur(2px);
+}
+
+.more-sheet-card {
+  position: relative;
+  width: min(440px, 100%);
+  max-height: 80dvh;
+  overflow: auto;
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+  border: 1.5px solid var(--line, #ddd0bd);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--card, #fffaf2);
+  box-shadow: 0 -18px 46px -18px #3f342859;
+  animation: more-sheet-in 0.22s ease-out;
+}
+
+.more-sheet-card:focus {
+  outline: none;
+}
+
+@keyframes more-sheet-in {
+  from {
+    opacity: 0.4;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.more-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.more-sheet-head h2 {
+  margin: 0;
+  color: var(--navy, #29364a);
+  font: 800 20px/1.2 var(--cond, system-ui, sans-serif);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.more-sheet-close {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  border: 1.5px solid var(--line, #ddd0bd);
+  border-radius: 50%;
+  background: var(--card, #fff);
+  color: var(--navy, #29364a);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.more-sheet-close:focus-visible {
+  outline: 2px solid var(--accent, #c24d0e);
+  outline-offset: 2px;
+}
+
+.more-sheet-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.more-sheet-list > * {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--line, #ddd0bd);
+  border-radius: 12px;
+  background: var(--panel, #fffdf8);
+  color: var(--navy, #29364a);
+  font: 600 14px var(--sans, system-ui, sans-serif);
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.more-sheet-list > *:hover {
+  border-color: var(--accent, #c24d0e);
+  background: var(--accent-soft, #f8e8d2);
+}
+
+.more-sheet-list > *:focus-visible {
+  outline: 2px solid var(--accent, #c24d0e);
+  outline-offset: 2px;
+}
+
+.more-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+}
+
+.more-icon svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+html.more-open,
+body.more-open {
+  overflow: hidden;
+}

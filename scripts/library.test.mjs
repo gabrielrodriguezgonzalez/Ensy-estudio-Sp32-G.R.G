@@ -193,3 +193,71 @@ test("all supported lesson schematics have safe wiring notes", () => {
     assert(!lesson.code.includes("getLocalTime("), "Local time must not be labelled UTC");
   }
 });
+test("gas alarm waits for warm-up and releases below the lower threshold", () => {
+  const { model, params } = fixture("gas");
+  assert.equal(model.state.phase, "warming up");
+  model.update(6000);
+  params.gas = 500; model.update(1);
+  assert.equal(model.state.alarm, true);
+  params.gas = 380; model.update(1);
+  assert.equal(model.state.alarm, true, "Hysteresis keeps the alarm on near the threshold");
+  params.gas = 350; model.update(1);
+  assert.equal(model.state.alarm, false);
+  assert.equal(model.state.cycles, 2);
+  model.stop(); model.update(1);
+  assert.equal(model.state.alarm, false);
+});
+test("watering pump uses hysteresis and stops on the maximum run timer", () => {
+  const { model, params } = fixture("soil");
+  assert.equal(model.state.pumpOn, true);
+  params.moisture = 60; model.update(1);
+  assert.equal(model.state.pumpOn, false);
+  params.moisture = 20; model.update(1);
+  assert.equal(model.state.pumpOn, true);
+  model.update(10000);
+  assert.equal(model.state.pumpOn, false);
+  assert.equal(model.state.blocked, true);
+  params.moisture = 60; model.update(1);
+  assert.equal(model.state.blocked, false);
+  params.moisture = 20; model.update(1);
+  assert.equal(model.state.pumpOn, true);
+  model.stop(); model.update(1);
+  assert.equal(model.state.pumpOn, false);
+});
+test("NeoPixel pattern renders eight pixels and stop blanks the strip", () => {
+  const { model, params } = fixture("neopixel", { brightness: 50 });
+  model.update(1);
+  assert.equal(model.state.pixels.length, 8);
+  assert(model.state.pixels.every(pixel => pixel.length === 3 &&
+    pixel.every(value => value >= 0 && value <= 128)));
+  params.pattern = "off"; model.update(1);
+  assert(model.state.pixels.every(pixel => pixel.every(value => value === 0)));
+  model.stop();
+  assert(model.state.pixels.every(pixel => pixel.every(value => value === 0)));
+});
+test("DHT22 derives dew point and heat index from the simulated readings", () => {
+  const { model, params } = fixture("dht");
+  model.update(1);
+  assert.equal(model.state.temperature, 24);
+  assert.equal(model.state.humidity, 55);
+  assert.equal(model.state.dewPoint, 15);
+  params.temperature = 40; params.humidity = 90; model.update(1);
+  assert(model.state.heatIndex > 40);
+  assert.match(model.state.phase, /humid|hot/);
+  model.stop(); model.update(1);
+  assert.equal(model.state.temperature, 40);
+});
+test("motor speed and direction update rpm and current without driving a GPIO", () => {
+  const { model, params } = fixture("motor", { speed: 50, direction: "forward" });
+  model.update(1);
+  assert.equal(model.state.rpm, 1500);
+  assert.equal(model.state.current, 1.52);
+  params.direction = "reverse"; model.update(1);
+  assert.equal(model.state.direction, "reverse");
+  assert.equal(model.state.phase, "reverse");
+  params.speed = 0; model.update(1);
+  assert.equal(model.state.rpm, 0);
+  assert.equal(model.state.phase, "coasting");
+  model.stop();
+  assert.equal(model.state.phase, "stopped");
+});

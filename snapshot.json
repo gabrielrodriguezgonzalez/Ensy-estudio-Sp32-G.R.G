@@ -7,7 +7,7 @@
       "path": "index.html",
       "source": "https://learn-esp32.vercel.app/",
       "originalSha256": "e7f458145efae3f1f57bf97c858277ba51e0962b8b810123ca0f486f25fd1c84",
-      "publishedSha256": "748c44c0b1cc76ae5090d62c0c592ee35d8c8429d7cff54ba1d5101cfb249f76"
+      "publishedSha256": "ed7dae14106b2173e3758a4c33a139350f2f0e7611fe3e487471b3d08f75b563"
     },
     {
       "path": "robots.txt",
@@ -385,7 +385,7 @@
       "path": "customizations.css",
       "source": "local",
       "originalSha256": "de505e359659e2cc2806a72ef3a8c95354bfd7f67bcab8d2daf1a690133e11a5",
-      "publishedSha256": "de505e359659e2cc2806a72ef3a8c95354bfd7f67bcab8d2daf1a690133e11a5"
+      "publishedSha256": "353d3a41cd9acc533fc24d6faa9d1cceedb7eeb7ab1e0c14b6462fdd607dabe7"
     },
     {
       "path": "board-model.js",
@@ -397,7 +397,7 @@
       "path": "sw.js",
       "source": "local",
       "originalSha256": "6fdd6aec1ad106cd23f4608ada442c847be40bd8d7963a460b07e4392900f2e5",
-      "publishedSha256": "5d5934bc3afef377cbe5bb1ac1da5874c98f40abdb7bb38ca5b1fbb18fee0d9b"
+      "publishedSha256": "afa04dc3ec225b634101f20f932c47c44b00566f7097def8938a7b29f7579dcc"
     }
   ]
 }

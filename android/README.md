@@ -1,6 +1,6 @@
 # Android
 
-Wrapper WebView de la PWA de **Ensy estudio Sp32 G.R.G**. Sirve el sitio estático de `../site` desde los assets del APK bajo `https://app.local`, así que las 27 lecciones y simuladores funcionan sin conexión.
+Wrapper WebView de la PWA de **Ensy estudio Sp32 G.R.G**. Sirve el sitio estático de `../site` desde los assets del APK bajo `https://app.local`, así que las 32 lecciones y simuladores funcionan sin conexión.
 
 ## Compilar en este dispositivo
 

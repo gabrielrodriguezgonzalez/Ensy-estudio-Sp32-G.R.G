@@ -7,18 +7,24 @@ export const BOARDS = {
   esp32: { label: "ESP32 DevKit", w: 216, h: 320, top: 34, step: 19, pins: boardPins("esp32", 216) },
   esp32s3: { label: "ESP32-S3 DevKitC-1", w: 228, h: 350, top: 30, step: 16, pins: boardPins("esp32s3", 228) },
   esp8266: { label: "ESP8266 NodeMCU", w: 216, h: 320, top: 34, step: 19, pins: boardPins("esp8266", 216) },
+  arduino: { label: "Arduino Uno R3", w: 250, h: 300, top: 28, step: 17, pins: boardPins("arduino", 250) },
 };
 
 function boardPin(side, index, label, role, gpio) {
   return { id: `${side}${index}`, label, side, role, gpio };
 }
 
-function roleFor(label) {
+function roleFor(label, variant) {
   const text = String(label);
   if (text === "3V3" || text === "3.3V") return { role: "3v3" };
   if (text === "GND") return { role: "gnd" };
   if (text === "VIN" || text === "5V") return { role: "vin" };
-  if (text === "EN" || text === "RST") return { role: "reset" };
+  if (text === "EN" || text === "RST" || text === "RESET") return { role: "reset" };
+  if (variant === "arduino") {
+    if (/^A\d$/.test(text)) return { role: "adc", gpio: 14 + Number(text.slice(1)) };
+    if (/^D\d+$/.test(text)) return { role: "gpio", gpio: Number(text.slice(1)) };
+    if (text === "AREF") return { role: "other" };
+  }
   if (text === "A0") return { role: "adc", gpio: 17 };
   if (text === "VP") return { role: "gpio", gpio: 36 };
   if (text === "VN") return { role: "gpio", gpio: 39 };
@@ -47,10 +53,15 @@ function boardPins(variant, width) {
       right: ["D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "RX", "TX", "GND", "3V3", "GND", "3V3"],
       top: 34, step: 19,
     },
+    arduino: {
+      left: ["RESET", "3.3V", "5V", "GND", "GND", "VIN", "A0", "A1", "A2", "A3", "A4", "A5"],
+      right: ["D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10", "D11", "D12", "D13", "GND", "AREF"],
+      top: 28, step: 17,
+    },
   }[variant];
   const pins = [];
   const add = (label, side, index) => {
-    const role = roleFor(label);
+    const role = roleFor(label, variant);
     const pin = boardPin(side, index, label, role.role, role.gpio);
     pin.x = side === "l" ? 0 : width;
     pin.y = layout.top + index * layout.step;
@@ -111,11 +122,242 @@ export const TYPES = {
     pins: [pin("v", "VCC", 0, 14, "vcc"), pin("g", "GND", 0, 34, "gnd"), pin("d", "SDA", 0, 54, "signal"), pin("c", "SCL", 0, 74, "signal")],
     props: { label: "OLED" },
   },
+  rgb: {
+    kind: "part", label: "LED RGB", w: 72, h: 58,
+    pins: [pin("r", "R", 8, 58, "anode"), pin("g", "G", 26, 58, "anode"), pin("b", "B", 44, 58, "anode"), pin("k", "K", 62, 58, "cathode")],
+    props: { label: "LED RGB" },
+  },
+  diode: {
+    kind: "part", label: "Diodo", w: 64, h: 34,
+    pins: [pin("a", "A", 0, 17, "anode"), pin("k", "K", 64, 17, "cathode")],
+    props: { label: "Diodo" },
+  },
+  capacitor: {
+    kind: "part", label: "Condensador", w: 54, h: 38,
+    pins: [pin("1", "1", 0, 19, "passive"), pin("2", "2", 54, 19, "passive")],
+    props: { label: "Condensador", value: "100nF" },
+  },
+  transistor: {
+    kind: "part", label: "Transistor NPN", w: 64, h: 64,
+    pins: [pin("b", "B", 0, 32, "signal"), pin("c", "C", 64, 16, "passive"), pin("e", "E", 64, 48, "passive")],
+    props: { label: "NPN" },
+  },
+  relay: {
+    kind: "part", label: "Módulo relé", w: 82, h: 66,
+    pins: [pin("v", "VCC", 0, 15, "vcc"), pin("i", "IN", 0, 33, "signal"), pin("g", "GND", 0, 51, "gnd")],
+    props: { label: "Relé" },
+  },
+  dht: {
+    kind: "part", label: "DHT11", w: 58, h: 72,
+    pins: [pin("v", "VCC", 0, 18, "vcc"), pin("d", "DATA", 0, 38, "signal"), pin("g", "GND", 0, 58, "gnd")],
+    props: { label: "DHT11" },
+  },
+  ultrasonic: {
+    kind: "part", label: "HC-SR04", w: 96, h: 58,
+    pins: [pin("v", "VCC", 0, 9, "vcc"), pin("t", "TRIG", 0, 23, "signal"), pin("e", "ECHO", 0, 37, "signal"), pin("g", "GND", 0, 51, "gnd")],
+    props: { label: "HC-SR04" },
+  },
+  gas: {
+    kind: "part", label: "Sensor MQ-2", w: 76, h: 68,
+    pins: [pin("v", "VCC", 0, 12, "vcc"), pin("a", "AOUT", 0, 28, "out"), pin("d", "DOUT", 0, 44, "signal"), pin("g", "GND", 0, 60, "gnd")],
+    props: { label: "MQ-2" },
+  },
+  soil: {
+    kind: "part", label: "Humedad suelo", w: 62, h: 72,
+    pins: [pin("v", "VCC", 0, 16, "vcc"), pin("a", "AOUT", 0, 36, "out"), pin("g", "GND", 0, 56, "gnd")],
+    props: { label: "Suelo" },
+  },
+  neopixel: {
+    kind: "part", label: "Tira NeoPixel", w: 104, h: 42,
+    pins: [pin("v", "VCC", 0, 12, "vcc"), pin("d", "DIN", 0, 23, "signal"), pin("g", "GND", 0, 34, "gnd")],
+    props: { label: "NeoPixel", pixels: 8 },
+  },
 };
 
 function pin(id, label, x, y, role) {
   return { id, label, x, y, role, side: x ? "right" : "left" };
 }
+
+// Texto educativo por componente y por pin. El constructor lo usa para el
+// inspector de pines y para la ayuda de primer uso.
+export const COMPONENT_HELP = {
+  led: {
+    intro: "Un LED tiene polaridad. El ánodo (A, patilla larga) va al positivo y el cátodo (K, patilla corta) a GND, siempre con una resistencia en serie.",
+    steps: ["Coloca el LED.", "Añade una resistencia de 220–330 Ω.", "Conecta A a la resistencia y esta a un GPIO.", "Conecta K a GND."],
+    pins: {
+      a: ["Ánodo: entra la corriente.", "GPIO (por ejemplo GPIO 2) a través de una resistencia de 220–330 Ω."],
+      k: ["Cátodo: sale la corriente.", "GND. Si lo conectas al revés, no enciende."],
+    },
+  },
+  resistor: {
+    intro: "La resistencia limita la corriente. No tiene polaridad: puede ir en cualquier sentido.",
+    steps: ["Conéctala entre el GPIO y el ánodo del LED.", "Para un LED, usa 220–330 Ω.", "Para un divisor con LDR, usa 10 kΩ."],
+    pins: {
+      "1": ["Extremo sin polaridad.", "GPIO o alimentación, según el circuito."],
+      "2": ["Extremo sin polaridad.", "Ánodo del LED o unión del divisor."],
+    },
+  },
+  button: {
+    intro: "El pulsador cierra el circuito mientras lo mantienes. Necesita una referencia: pulldown a GND o INPUT_PULLUP.",
+    steps: ["Un lado al GPIO.", "El otro lado a 3V3 si usas INPUT_PULLDOWN, o a GND si usas INPUT_PULLUP.", "En el código configura el pin como entrada."],
+    pins: {
+      "1": ["Contacto del pulsador.", "GPIO de entrada."],
+      "2": ["Contacto del pulsador.", "3V3 (con pulldown) o GND (con pullup interno)."],
+    },
+  },
+  buzzer: {
+    intro: "Un zumbador activo suena al recibir tensión; uno pasivo necesita una señal PWM. Respeta la polaridad.",
+    steps: ["Conecta + a un GPIO.", "Conecta − a GND.", "Si es pasivo, usa tone() o PWM."],
+    pins: {
+      p: ["Positivo del zumbador.", "GPIO de salida (3,3 V)."],
+      n: ["Negativo del zumbador.", "GND."],
+    },
+  },
+  ldr: {
+    intro: "El LDR cambia su resistencia con la luz. Solo funciona como sensor dentro de un divisor de tensión.",
+    steps: ["Conecta un extremo a 3V3.", "Une el otro extremo a una resistencia de 10 kΩ.", "Ese punto medio va a un GPIO analógico (32–39 en ESP32).", "El otro extremo de la resistencia, a GND."],
+    pins: {
+      "1": ["Un extremo del LDR.", "3V3."],
+      "2": ["Punto medio del divisor.", "GPIO analógico y resistencia de 10 kΩ a GND."],
+    },
+  },
+  pir: {
+    intro: "El PIR detecta movimiento y entrega una señal digital. Necesita 3,3 V estables y unos segundos para calibrarse.",
+    steps: ["VCC a 3V3.", "GND a GND.", "OUT a un GPIO digital de entrada."],
+    pins: {
+      v: ["Alimentación.", "3V3."],
+      o: ["Salida digital de movimiento.", "GPIO de entrada (por ejemplo GPIO 27)."],
+      g: ["Referencia.", "GND."],
+    },
+  },
+  servo: {
+    intro: "Un servo SG90 consume más corriente de la que un GPIO puede dar. Aliméntalo aparte y comparte GND.",
+    steps: ["SIG a un GPIO con PWM.", "V+ a 3V3 o a una fuente de 5 V adecuada.", "GND del servo y GND de la placa, juntos."],
+    pins: {
+      s: ["Señal de control PWM.", "GPIO de salida (por ejemplo GPIO 2)."],
+      v: ["Alimentación del motor.", "3V3 si es pequeño; fuente externa de 5 V si el servo es grande."],
+      g: ["Referencia.", "GND común con la placa."],
+    },
+  },
+  pot: {
+    intro: "El potenciómetro es un divisor variable. El wiper entrega una tensión entre 0 y 3,3 V.",
+    steps: ["VCC a 3V3.", "GND a GND.", "W (wiper) al GPIO analógico."],
+    pins: {
+      v: ["Extremo de alimentación.", "3V3."],
+      w: ["Toma central variable.", "GPIO analógico (ADC)."],
+      g: ["Extremo de referencia.", "GND."],
+    },
+  },
+  oled: {
+    intro: "La pantalla OLED usa I2C: dos cables de datos compartidos con otros dispositivos, cada uno con su dirección.",
+    steps: ["VCC a 3V3.", "GND a GND.", "SDA a GPIO 21.", "SCL a GPIO 22.", "En Arduino Uno, SDA = A4 y SCL = A5."],
+    pins: {
+      v: ["Alimentación.", "3V3."],
+      g: ["Referencia.", "GND."],
+      d: ["Datos I2C (SDA).", "GPIO 21 en ESP32; A4 en Arduino Uno."],
+      c: ["Reloj I2C (SCL).", "GPIO 22 en ESP32; A5 en Arduino Uno."],
+    },
+  },
+  rgb: {
+    intro: "Un LED RGB son tres LEDs dentro de una cápsula. Cada color necesita su propia resistencia limitadora.",
+    steps: ["Conecta K a GND.", "Conecta R, G y B cada uno a una resistencia de 220–330 Ω.", "Cada resistencia va a un GPIO con PWM."],
+    pins: {
+      r: ["Ánodo del rojo.", "GPIO PWM a través de 220–330 Ω."],
+      g: ["Ánodo del verde.", "GPIO PWM a través de 220–330 Ω."],
+      b: ["Ánodo del azul.", "GPIO PWM a través de 220–330 Ω."],
+      k: ["Cátodo común.", "GND."],
+    },
+  },
+  diode: {
+    intro: "El diodo deja pasar la corriente en un solo sentido. La banda marca el cátodo.",
+    steps: ["Ánodo al lado positivo.", "Cátodo (banda) al lado que recibe la corriente.", "En un relé o motor, se usa como diodo de libre circulación."],
+    pins: {
+      a: ["Ánodo.", "Lado positivo o GPIO."],
+      k: ["Cátodo, marcado con banda.", "GND o lado negativo de la carga."],
+    },
+  },
+  capacitor: {
+    intro: "El condensador almacena carga y filtra ruido. Un cerámico no tiene polaridad; uno electrolítico sí.",
+    steps: ["Conéctalo entre la alimentación y GND para filtrar.", "Para desacoplar, 100 nF junto al sensor.", "No lo uses como fuente de alimentación."],
+    pins: {
+      "1": ["Primera placa.", "3V3 o señal."],
+      "2": ["Segunda placa.", "GND."],
+    },
+  },
+  transistor: {
+    intro: "El transistor NPN permite que un GPIO controle una carga que consume más corriente.",
+    steps: ["B (base) al GPIO mediante una resistencia de 1 kΩ.", "E (emisor) a GND.", "C (colector) al negativo de la carga.", "El positivo de la carga va a su propia alimentación."],
+    pins: {
+      b: ["Base: controla el transistor.", "GPIO a través de 1 kΩ."],
+      c: ["Colector: lado de la carga.", "Negativo de la carga (motor, relé, tira LED)."],
+      e: ["Emisor.", "GND común."],
+    },
+  },
+  relay: {
+    intro: "Un módulo relé permite controlar cargas de más potencia, pero nunca debes conectar la red eléctrica en una práctica de bajo voltaje.",
+    steps: ["VCC a 5 V (VIN) si el módulo lo pide.", "GND a GND.", "IN a un GPIO digital.", "Usa una carga de bajo voltaje para practicar."],
+    pins: {
+      v: ["Alimentación de la bobina.", "VIN/5 V según el módulo; revisa su etiqueta."],
+      i: ["Entrada de control.", "GPIO digital de salida."],
+      g: ["Referencia.", "GND común."],
+    },
+  },
+  dht: {
+    intro: "El DHT11 mide temperatura y humedad con un solo cable de datos.",
+    steps: ["VCC a 3V3.", "GND a GND.", "DATA a un GPIO digital.", "Algunos módulos ya incluyen la resistencia de pull-up."],
+    pins: {
+      v: ["Alimentación.", "3V3."],
+      d: ["Datos de un solo hilo.", "GPIO digital (por ejemplo GPIO 4)."],
+      g: ["Referencia.", "GND."],
+    },
+  },
+  ultrasonic: {
+    intro: "El HC-SR04 mide distancia con ultrasonido. TRIG dispara la medición y ECHO devuelve un pulso proporcional.",
+    steps: ["VCC a 5 V (VIN) si el módulo lo requiere.", "GND a GND.", "TRIG a un GPIO de salida.", "ECHO a un GPIO de entrada."],
+    pins: {
+      v: ["Alimentación.", "VIN/5 V según el módulo."],
+      t: ["Disparo de la medición.", "GPIO de salida."],
+      e: ["Pulso de eco.", "GPIO de entrada."],
+      g: ["Referencia.", "GND."],
+    },
+  },
+  gas: {
+    intro: "El MQ-2 detecta gas y humo. Su salida analógica sube con la concentración; necesita calentarse antes de medir.",
+    steps: ["VCC a 5 V (VIN).", "GND a GND.", "AOUT a un GPIO analógico.", "DOUT a un GPIO digital si usas el comparador del módulo."],
+    pins: {
+      v: ["Alimentación del calentador.", "VIN/5 V."],
+      a: ["Salida analógica.", "GPIO analógico (ADC)."],
+      d: ["Salida digital del comparador.", "GPIO digital de entrada."],
+      g: ["Referencia.", "GND."],
+    },
+  },
+  soil: {
+    intro: "El sensor de humedad de suelo mide la conductividad entre sus sondas. No lo dejes alimentado siempre: se corroe.",
+    steps: ["VCC a 3V3.", "GND a GND.", "AOUT a un GPIO analógico.", "Alimenta solo durante la medición para alargar su vida."],
+    pins: {
+      v: ["Alimentación.", "3V3."],
+      a: ["Salida analógica de humedad.", "GPIO analógico (ADC)."],
+      g: ["Referencia.", "GND."],
+    },
+  },
+  neopixel: {
+    intro: "Una tira NeoPixel usa un solo cable de datos y necesita una fuente capaz de entregar la corriente de todos los LEDs.",
+    steps: ["VCC a 5 V (VIN) para tiras de 5 V.", "GND a GND común.", "DIN a un GPIO digital.", "Si la tira es larga, usa fuente externa y comparte GND."],
+    pins: {
+      v: ["Alimentación de los LEDs.", "VIN/5 V con corriente suficiente."],
+      d: ["Datos en serie.", "GPIO digital (por ejemplo GPIO 5)."],
+      g: ["Referencia.", "GND común."],
+    },
+  },
+  esp32: {
+    intro: "La placa ESP32 DevKit es el cerebro del circuito. Todos sus GPIO trabajan a 3,3 V.",
+    steps: ["Aliméntala por USB.", "Usa 3V3 para sensores de 3,3 V.", "Conecta siempre un GND común."],
+    pins: {},
+  },
+  esp32s3: { intro: "La placa ESP32-S3 añade más GPIO y USB OTG. Sus pines también son de 3,3 V.", steps: ["Aliméntala por USB-C.", "Comprueba el pinout de tu variante.", "Comparte GND con todos los módulos."], pins: {} },
+  esp8266: { intro: "La placa NodeMCU usa un ESP8266. Su ADC admite solo 0–1 V, así que muchos sensores necesitan un divisor.", steps: ["Aliméntala por USB.", "Usa 3,3 V en los sensores.", "Ten cuidado: A0 no tolera 3,3 V directamente."], pins: {} },
+  arduino: { intro: "La placa Arduino Uno R3 trabaja a 5 V. Sus entradas analógicas son A0–A5 y sus pines digitales D0–D13.", steps: ["Aliméntala por USB.", "Los módulos de 3,3 V pueden necesitar un adaptador de nivel.", "Comparte GND con todos los módulos."], pins: {} },
+};
 
 export const TEMPLATES = [
   {
@@ -236,11 +478,94 @@ export const TEMPLATES = [
       return doc;
     },
   },
+  {
+    id: "arduino-led",
+    name: "Arduino: LED en D9",
+    description: "Placa Arduino Uno, resistencia de 330 Ω y LED en el pin digital 9.",
+    build: () => {
+      const doc = newDoc("Arduino LED D9", "arduino");
+      add(doc, "arduino", 60, 40, {}, "b1");
+      add(doc, "resistor", 410, 130, { value: "330" }, "r1");
+      add(doc, "led", 570, 120, { color: "green" }, "led1");
+      wire(doc, "b1", "r9", "r1", "1");
+      wire(doc, "r1", "2", "led1", "a");
+      wire(doc, "led1", "k", "b1", "r14");
+      doc.gpio["b1:r9"] = true;
+      return doc;
+    },
+  },
+  {
+    id: "rgb",
+    name: "LED RGB",
+    description: "Tres colores con tres resistencias de 330 Ω en GPIO 16, 17 y 5; cátodo común a GND.",
+    build: () => {
+      const doc = newDoc("LED RGB", "esp32");
+      add(doc, "esp32", 60, 60, {}, "b1");
+      add(doc, "resistor", 350, 90, { value: "330" }, "r1");
+      add(doc, "resistor", 350, 160, { value: "330" }, "r2");
+      add(doc, "resistor", 350, 230, { value: "330" }, "r3");
+      add(doc, "rgb", 560, 140, {}, "rgb1");
+      wire(doc, "b1", "r5", "r1", "1");
+      wire(doc, "b1", "r6", "r2", "1");
+      wire(doc, "b1", "r7", "r3", "1");
+      wire(doc, "r1", "2", "rgb1", "r");
+      wire(doc, "r2", "2", "rgb1", "g");
+      wire(doc, "r3", "2", "rgb1", "b");
+      wire(doc, "rgb1", "k", "b1", "r1");
+      doc.gpio["b1:r5"] = true;
+      return doc;
+    },
+  },
+  {
+    id: "ultrasonic",
+    name: "Sensor de distancia HC-SR04",
+    description: "TRIG en GPIO 5 y ECHO en GPIO 18. Alimentación de 5 V desde VIN y GND común.",
+    build: () => {
+      const doc = newDoc("HC-SR04", "esp32");
+      add(doc, "esp32", 60, 60, {}, "b1");
+      add(doc, "ultrasonic", 420, 150, {}, "us1");
+      wire(doc, "b1", "l14", "us1", "v");
+      wire(doc, "b1", "r1", "us1", "g");
+      wire(doc, "b1", "r7", "us1", "t");
+      wire(doc, "b1", "r8", "us1", "e");
+      return doc;
+    },
+  },
+  {
+    id: "dht",
+    name: "DHT11 de temperatura",
+    description: "Sensor de temperatura y humedad con un solo cable de datos en GPIO 4.",
+    build: () => {
+      const doc = newDoc("DHT11", "esp32");
+      add(doc, "esp32", 60, 60, {}, "b1");
+      add(doc, "dht", 430, 150, {}, "dht1");
+      wire(doc, "b1", "r0", "dht1", "v");
+      wire(doc, "b1", "r1", "dht1", "g");
+      wire(doc, "b1", "r4", "dht1", "d");
+      return doc;
+    },
+  },
+  {
+    id: "relay",
+    name: "Módulo relé",
+    description: "Control de una carga de bajo voltaje desde GPIO 26. VCC a VIN y GND común.",
+    build: () => {
+      const doc = newDoc("Módulo relé", "esp32");
+      add(doc, "esp32", 60, 60, {}, "b1");
+      add(doc, "relay", 430, 160, {}, "re1");
+      wire(doc, "b1", "l14", "re1", "v");
+      wire(doc, "b1", "l13", "re1", "g");
+      wire(doc, "b1", "l8", "re1", "i");
+      doc.gpio["b1:l8"] = true;
+      return doc;
+    },
+  },
 ];
 
 const BOARD_PIN_BY_GPIO = (() => {
-  const map = { esp32: {}, esp32s3: {}, esp8266: {} };
+  const map = {};
   for (const [variant, board] of Object.entries(BOARDS)) {
+    map[variant] = {};
     for (const p of board.pins) {
       if (p.role === "gpio" && p.gpio != null && map[variant][String(p.gpio)] === undefined) {
         map[variant][String(p.gpio)] = p.id;
@@ -455,7 +780,7 @@ export function simulate(doc, options = {}) {
     for (const p of pinsByNode.get(node.id)) {
       const root = ds.find(p.key);
       const entry = flag(root, p);
-      if (p.role === "3v3" && powered) entry.has3v3 = true;
+      if ((p.role === "3v3" || p.role === "vin") && powered) entry.has3v3 = true;
       if (p.role === "gnd") entry.hasGnd = true;
       if (p.role === "gpio" && p.gpio != null) {
         const state = gpio[p.key];
@@ -574,6 +899,25 @@ export function simulate(doc, options = {}) {
       oleds.set(node.id, { supply });
       if (!supply) warning("info", "OLED sin alimentación: VCC a 3V3 y GND a GND.", node.id);
     }
+    if (["dht", "ultrasonic", "gas", "soil", "neopixel", "relay", "rgb"].includes(node.type)) {
+      const vPin = pins.find(p => p.id === "v") || pins.find(p => p.id === "r");
+      const gPin = pins.find(p => p.id === "g") || pins.find(p => p.id === "k");
+      const vRoot = vPin ? ds.find(vPin.key) : null;
+      const gRoot = gPin ? ds.find(gPin.key) : null;
+      const supply = vRoot != null && gRoot != null &&
+        anyNear(vRoot, powerRoots) && anyNear(gRoot, groundRoots);
+      if (!supply) {
+        const names = { dht: "DHT11", ultrasonic: "HC-SR04", gas: "MQ-2", soil: "Sensor de suelo", neopixel: "NeoPixel", relay: "Relé", rgb: "LED RGB" };
+        warning("info", `${names[node.type] || "Módulo"}: conecta su alimentación y su GND común.`, node.id);
+      }
+      if (node.type === "rgb") {
+        const on = supply && ["r", "g", "b"].some(id => {
+          const root = ds.find(pins.find(p => p.id === id).key);
+          return anyNear(root, highRoots) || anyNear(root, powerRoots);
+        });
+        leds.set(node.id, { on, reverse: false });
+      }
+    }
   }
 
   // Divisor LDR + resistencia hacia GND.
@@ -690,6 +1034,94 @@ export function parseResistance(value) {
 export function netColor(index) {
   const palette = ["#2f6f9f", "#b4552d", "#3f7d4e", "#8a4f9e", "#a1781f", "#2f8a8a", "#a3415c", "#5c6b7a"];
   return palette[index % palette.length];
+}
+
+const ROLE_LABELS = {
+  "3v3": "Alimentación 3,3 V", vin: "Alimentación 5 V / VIN", gnd: "Tierra (GND)",
+  gpio: "GPIO digital", adc: "Entrada analógica", reset: "Reinicio", other: "Pin de servicio",
+  anode: "Ánodo (+)", cathode: "Cátodo (−)", passive: "Sin polaridad", vcc: "Alimentación",
+  out: "Salida analógica", signal: "Señal", gnd2: "Tierra", "": "Pin",
+};
+
+export function roleLabel(role) {
+  return ROLE_LABELS[role] || role || "Pin";
+}
+
+function boardPinText(boardType, pin) {
+  const isS3 = boardType === "esp32s3";
+  const is8266 = boardType === "esp8266";
+  const isArduino = boardType === "arduino";
+  if (pin.role === "3v3") {
+    return isArduino
+      ? "Salida de 3,3 V regulada por la placa. Corriente muy limitada: ideal para sensores, no para motores."
+      : "Salida regulada de 3,3 V. Alimenta sensores y módulos de 3,3 V. No alimentes servos o motores desde aquí.";
+  }
+  if (pin.role === "vin") {
+    return isArduino
+      ? "Salida de 5 V del USB. Úsala para módulos de 5 V; los GPIO del Arduino también son de 5 V, pero no mezcles lógicas de 3,3 V sin adaptador."
+      : "Tensión de 5 V procedente del USB. Sirve para módulos de 5 V; los GPIO del ESP32 no toleran 5 V.";
+  }
+  if (pin.role === "gnd") {
+    return "Referencia de 0 V. Todo componente debe compartir este GND con la placa.";
+  }
+  if (pin.role === "reset") {
+    return "Reinicia la placa cuando se conecta a GND. No lo uses como GPIO normal.";
+  }
+  if (pin.role === "adc") {
+    if (isArduino) return `Entrada analógica ${pin.label}. El ADC del Uno es de 10 bits (0–1023) y mide de 0 a 5 V.`;
+    if (is8266) return `Entrada analógica ${pin.label}. El ADC del NodeMCU mide solo 0–1 V; usa un divisor si el sensor entrega más.`;
+    return `Entrada analógica ${pin.label}. ${isS3 ? "El ADC del S3 es de 12 bits." : "El ADC del ESP32 es de 12 bits (0–4095)."} Conecta aquí la señal de un sensor entre 0 y 3,3 V.`;
+  }
+  if (pin.role === "gpio") {
+    if (isArduino) {
+      const pwm = [3, 5, 6, 9, 10, 11].includes(pin.gpio);
+      return `Pin digital ${pin.label}. ${pwm ? "Admite PWM." : "No tiene PWM hardware."} Trabaja a 5 V.`;
+    }
+    if (is8266) return `GPIO ${pin.gpio ?? pin.label}. Digital y PWM; algunos pines tienen funciones especiales al arrancar.`;
+    const inputOnly = pin.gpio >= 34 && pin.gpio <= 39;
+    return `GPIO ${pin.gpio ?? pin.label}. ${inputOnly ? "Solo entrada: no sirve para LEDs ni relés." : "Entrada/salida digital y PWM."} Lógica de 3,3 V.`;
+  }
+  return "Pin de servicio de la placa. Consulta el pinout antes de conectarlo.";
+}
+
+export function pinInfo(node, pinId) {
+  const def = TYPES[node?.type];
+  const pin = def?.pins.find((item) => item.id === pinId);
+  if (!def || !pin) return null;
+  if (def.kind === "board") {
+    return {
+      label: pin.label,
+      role: pin.role,
+      roleLabel: roleLabel(pin.role),
+      gpio: pin.gpio,
+      function: boardPinText(node.type, pin),
+      connection: pin.role === "gnd"
+        ? "Conecta el GND del componente a este pin."
+        : pin.role === "3v3"
+          ? "Lleva 3,3 V al VCC del sensor o módulo."
+          : pin.role === "vin"
+            ? "Lleva 5 V al VCC de módulos que lo necesiten."
+            : pin.role === "adc"
+              ? "Conecta la señal analógica del sensor (0–3,3 V; 0–5 V en Arduino)."
+              : pin.role === "gpio"
+                ? "Conecta la señal digital, la resistencia del LED o el control del módulo."
+                : "No lo uses como GPIO normal.",
+    };
+  }
+  const help = COMPONENT_HELP[node.type];
+  const text = help?.pins?.[pinId];
+  return {
+    label: pin.label,
+    role: pin.role,
+    roleLabel: roleLabel(pin.role),
+    gpio: pin.gpio,
+    function: text?.[0] || `${pin.label}: pin ${roleLabel(pin.role).toLowerCase()} del componente.`,
+    connection: text?.[1] || "Consulta la guía del componente antes de conectar.",
+  };
+}
+
+export function componentHelp(type) {
+  return COMPONENT_HELP[type] || null;
 }
 
 export const WARNING_LEVELS = { error: "Error", warning: "Aviso", info: "Consejo" };

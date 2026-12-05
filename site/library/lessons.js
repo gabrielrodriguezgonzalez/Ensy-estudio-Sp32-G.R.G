@@ -531,6 +531,362 @@ void loop() {
   delay(25); // simple press polling; real buttons need suitable debounce
 }`,
   },
+  {
+    id: "gas", library: true, title: "Gas alarm",
+    cardTitle: "28. Gas alarm", cardW: 280, thumb: "sensor",
+    heading: "MQ-2 gas alarm with hysteresis",
+    lede: "A simulated MQ-2 sensor warms up, reads a gas level and sounds a local buzzer above an adjustable threshold. The alarm clears only after the level falls below a lower limit, so a noisy reading does not chatter. This is a teaching model, not a certified gas detector.",
+    features: [
+      ["sensor", "Warm-up delay, threshold and a lower release point"],
+      ["sound", "Local buzzer through a transistor, not a mains siren"],
+      ["console", "Live ppm, threshold and alarm state in the serial log"],
+    ],
+    pinout: [
+      ["GPIO 34", "MQ-2 analog output", "ADC1 input-only pin. The module output must stay between 0 and 3.3 V; many MQ-2 boards need a divider or a 3.3 V supply.", "#2aa38d"],
+      ["GPIO 25", "Buzzer via NPN transistor", "A GPIO cannot drive a 5 V buzzer directly. Use a transistor, base resistor, flyback diode for magnetic types and a separate suitable supply.", "#f0a53a"],
+      ["GPIO 26", "Optional red LED + 330 Ohm", "Local visual indicator in parallel with the buzzer logic.", "#d64a3a"],
+      ["5 V / GND", "Sensor heater power", "The heater draws current. Use a supply that can provide it and a common ground; never connect mains.", "#2f3547"],
+    ],
+    example: [
+      "Run the sketch: the model reports <b>warming up</b> before it trusts readings.",
+      "Raise <b>Gas level</b> above the threshold. The buzzer and red LED turn on and the alarm latches high until the level drops below the release point.",
+      "Lower the threshold to see how a sensitive setting reacts to a small leak. A real sensor needs calibration in clean air and the gas it must detect.",
+      "MQ-series sensors are not selective and are not safety-certified. Never use this project as a substitute for a commercial gas alarm.",
+    ],
+    specs: [
+      ["Sensor", "Simulated MQ-2 analog gas response"],
+      ["Input", "GPIO 34 (ADC1), 12-bit reading; 3.3 V-safe interface"],
+      ["Alarm", "Buzzer + red LED, active-high logic in this example"],
+      ["Hysteresis", "Alarm ON above threshold; OFF below threshold - 40 ppm"],
+      ["Boundary", "Educational model; no gas measurement or safety certification"],
+    ],
+    params: [
+      range("gas", "gas-sensor", "Gas level", 0, 1000, 10, 120, "ppm"),
+      range("threshold", "gas-sensor", "Alarm threshold", 200, 800, 10, 400, "ppm"),
+    ],
+    callouts: [
+      callout("gas-sensor", "sensor", "MQ-2 model", "Raise the gas level and watch the warm-up timer.", 280, -240, "bottom"),
+      callout("gas-buzzer", "sound", "Local buzzer", "Driven through a transistor, never directly from a GPIO.", 280, 190, "top"),
+      callout("gas-alert", "bolt", "Red indicator", "Alarm clears below threshold - 40 ppm.", -310, 200, "top"),
+    ],
+    sim: "library:gas",
+    code: `// Educational gas alarm; not a certified detector.
+const int GAS_PIN = 34, BUZZER_PIN = 25, LED_PIN = 26;
+const int THRESHOLD = {{threshold}}, RELEASE = {{threshold}} - 40;
+bool alarm = false;
+unsigned long boot = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, LOW);
+  digitalWrite(LED_PIN, LOW);
+  boot = millis();
+}
+
+void loop() {
+  if (millis() - boot < 6000) {
+    Serial.println("MQ-2 warming up");
+    delay(100);
+    return;
+  }
+  int ppm = analogRead(GAS_PIN); // replace with a calibrated conversion
+  if (!alarm && ppm >= THRESHOLD) alarm = true;
+  else if (alarm && ppm <= RELEASE) alarm = false;
+  digitalWrite(BUZZER_PIN, alarm ? HIGH : LOW);
+  digitalWrite(LED_PIN, alarm ? HIGH : LOW);
+  Serial.printf("Gas %d, threshold %d, alarm %s\\n",
+    ppm, THRESHOLD, alarm ? "ON" : "OFF");
+  delay(200);
+}`,
+  },
+  {
+    id: "soil", library: true, title: "Automatic watering",
+    cardTitle: "29. Automatic watering", cardW: 300, thumb: "tank",
+    heading: "Soil moisture and pump control",
+    lede: "Read a simulated soil probe, switch a low-voltage pump through a relay and stop it at the upper moisture limit. A maximum run time protects the pump if the probe is disconnected or the soil never gets wet. The pump and water are models, not a mains installation.",
+    features: [
+      ["sensor", "Two thresholds keep the pump from chattering"],
+      ["pins", "Relay input, probe supply and a separate pump supply"],
+      ["clock", "Maximum run-time fault stops a stuck pump"],
+    ],
+    pinout: [
+      ["GPIO 34", "Soil probe analog output", "ADC1 input-only pin. Capacitive probes are preferable to resistive ones, which corrode when continuously powered.", "#2aa38d"],
+      ["GPIO 26", "Relay IN", "Many relay modules are active-LOW. Check yours before wiring, and keep the relay coil supply separate from the ESP32 regulator.", "#3d6fc4"],
+      ["5 V / 12 V", "Pump supply", "Use the pump's rated supply and a flyback diode across a DC motor. Never switch mains on a breadboard.", "#d64a3a"],
+      ["GND", "Common ground", "The ESP32, relay module and pump supply must share ground, but the pump current must not flow through the board.", "#2f3547"],
+    ],
+    example: [
+      "Start with dry soil: the pump turns on below the start threshold and the relay indicator lights.",
+      "Add water with the <b>Add water</b> button. Above the stop threshold the pump turns off and the cycle counter increases.",
+      "Keep the probe dry and watch the safety timer stop the pump after <b>Max run</b>. Add water above the stop threshold to reset the fault.",
+      "A real system needs a safe pump supply, a flyback diode, a dry enclosure and a leak-proof installation. This simulation is not a certified irrigation controller.",
+    ],
+    specs: [
+      ["Probe", "Simulated capacitive soil moisture, 0-100 %"],
+      ["Control", "Hysteresis: start below ON, stop above OFF"],
+      ["Output", "Relay module; active-LOW input shown"],
+      ["Safety", "Maximum continuous pump run time in the model"],
+      ["Boundary", "Low-voltage teaching model; no mains or water-tight certification"],
+    ],
+    params: [
+      range("moisture", "soil-probe", "Soil moisture", 0, 100, 1, 22, "%"),
+      range("onBelow", "soil-probe", "Pump starts below", 10, 60, 1, 30, "%"),
+      range("offAbove", "soil-probe", "Pump stops above", 20, 90, 1, 55, "%"),
+      range("maxSeconds", "soil-relay", "Max run", 3, 30, 1, 10, "s"),
+    ],
+    callouts: [
+      callout("soil-probe", "sensor", "Soil probe", "Lower the moisture below the start threshold.", 280, -240, "bottom"),
+      callout("soil-relay", "pins", "Relay module", "Use a separate pump supply and a flyback diode.", 280, 180, "top"),
+      callout("soil-pump", "bolt", "Low-voltage pump", "Run time is capped; add water to reset the fault.", -310, 200, "top"),
+    ],
+    sim: "library:soil",
+    code: `// Educational watering model; use a safe, low-voltage pump supply.
+const int SOIL_PIN = 34, RELAY_PIN = 26;
+const int ON_BELOW = {{onBelow}}, OFF_ABOVE = {{offAbove}};
+const unsigned long MAX_RUN_MS = {{maxSeconds}}UL * 1000UL;
+bool pump = false, fault = false;
+unsigned long started = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(RELAY_PIN, OUTPUT);
+  digitalWrite(RELAY_PIN, HIGH); // most relay modules: HIGH = OFF
+}
+
+void loop() {
+  int moisture = map(analogRead(SOIL_PIN), 0, 4095, 0, 100);
+  if (fault && moisture >= OFF_ABOVE) fault = false;
+  if (!fault && !pump && moisture <= ON_BELOW) {
+    pump = true;
+    started = millis();
+    digitalWrite(RELAY_PIN, LOW); // active-LOW relay ON
+  }
+  if (pump && (moisture >= OFF_ABOVE || millis() - started >= MAX_RUN_MS)) {
+    pump = false;
+    digitalWrite(RELAY_PIN, HIGH);
+    if (moisture < OFF_ABOVE) {
+      fault = true; // pump ran too long without reaching the stop point
+      Serial.println("FAULT: maximum pump run time reached");
+    }
+  }
+  Serial.printf("Soil %d%%, pump %s%s\\n", moisture,
+    pump ? "ON" : "OFF", fault ? ", FAULT" : "");
+  delay(500);
+}`,
+  },
+  {
+    id: "neopixel", library: true, title: "NeoPixel strip",
+    cardTitle: "30. NeoPixel strip", cardW: 292, thumb: "led",
+    heading: "Addressable RGB LEDs",
+    lede: "One data wire drives eight addressable RGB LEDs. Choose a pattern and brightness, and watch the simulated strip update. On real hardware the first pixel consumes the data signal and regenerates it for the next one, so the order and ground wiring matter.",
+    features: [
+      ["led", "Eight pixels on one data line"],
+      ["color", "Rainbow, chase, solid colour and off"],
+      ["bolt", "5 V strip power with a common ground and level check"],
+    ],
+    pinout: [
+      ["GPIO 5", "Data to first pixel", "Use a 330 Ohm series resistor near the first pixel. Some 5 V strips need a 3.3 V to 5 V level shifter for reliable data.", "#2aa38d"],
+      ["5 V", "Strip power", "Do not power a long strip from the ESP32 5 V pin. Use a supply sized for the current and inject power along long runs.", "#d64a3a"],
+      ["GND", "Common ground", "The strip supply ground and ESP32 ground must be connected. Add a large capacitor across the strip supply.", "#2f3547"],
+      ["Data direction", "DIN to DOUT", "Data enters DIN and leaves DOUT. Arrows on the strip show the direction; the first pixel is not necessarily the nearest one.", "#8a63c9"],
+    ],
+    example: [
+      "Run the sketch and switch between <b>rainbow</b>, <b>chase</b> and <b>solid</b>.",
+      "Reduce brightness: the browser preview dims the same way a real strip does, and it reduces current demand.",
+      "The example uses eight pixels. A real strip needs enough supply current: estimate 60 mA per pixel at full white and add margin.",
+      "Click the strip to inspect its controls. The demo never drives a physical LED strip or a mains supply.",
+    ],
+    specs: [
+      ["Pixels", "8 simulated WS2812B-style RGB LEDs"],
+      ["Data", "GPIO 5, one-wire addressable protocol"],
+      ["Patterns", "Rainbow, chase, solid and off"],
+      ["Power", "5 V strip supply; common ground; 330 Ohm data resistor"],
+      ["Boundary", "Browser animation only; no physical LED output"],
+    ],
+    params: [
+      { key: "pattern", part: "neopixel-strip", label: "Pattern", type: "choice", value: "rainbow",
+        options: [
+          { value: "rainbow", label: "Rainbow", code: { literal: "0" } },
+          { value: "chase", label: "Chase", code: { literal: "1" } },
+          { value: "solid", label: "Solid colour", code: { literal: "2" } },
+          { value: "off", label: "Off", code: { literal: "3" } },
+        ] },
+      range("brightness", "neopixel-strip", "Brightness", 0, 100, 5, 60, "%"),
+      { key: "color", part: "neopixel-strip", label: "Solid colour", type: "choice", value: "warm",
+        options: [
+          { value: "warm", label: "Warm white", code: { literal: "0xFFD6A0" } },
+          { value: "red", label: "Red", code: { literal: "0xFF2020" } },
+          { value: "green", label: "Green", code: { literal: "0x20FF60" } },
+          { value: "blue", label: "Blue", code: { literal: "0x2060FF" } },
+        ] },
+    ],
+    callouts: [
+      callout("neopixel-strip", "led", "Eight addressable pixels", "Data enters the first pixel and is regenerated along the strip.", 280, -235, "bottom"),
+      callout("neopixel-supply", "bolt", "Separate 5 V supply", "Size the supply for the current; share ground with the board.", -310, 190, "top"),
+    ],
+    sim: "library:neopixel",
+    code: `// Educational strip model; a real strip needs a suitable 5 V supply.
+#include <Adafruit_NeoPixel.h>
+const int DATA_PIN = 5, PIXELS = 8;
+const uint8_t BRIGHTNESS = {{brightness}};
+const uint8_t PATTERN = {{pattern.literal}};
+Adafruit_NeoPixel strip(PIXELS, DATA_PIN, NEO_GRB + NEO_KHZ800);
+
+void setup() {
+  strip.begin();
+  strip.setBrightness(BRIGHTNESS);
+  strip.show();
+}
+
+void loop() {
+  uint32_t solid = {{color.literal}};
+  for (int i = 0; i < PIXELS; i++) {
+    uint32_t colour = 0;
+    if (PATTERN == 0) colour = strip.ColorHSV((millis() / 8 + i * 8192) & 0xFFFF);
+    else if (PATTERN == 1 && (i + millis() / 120) % PIXELS == 0) colour = solid;
+    else if (PATTERN == 2) colour = solid;
+    strip.setPixelColor(i, colour);
+  }
+  strip.show();
+  delay(30);
+}`,
+  },
+  {
+    id: "dht", library: true, title: "DHT22 weather",
+    cardTitle: "31. DHT22 weather", cardW: 286, thumb: "sensor",
+    heading: "Temperature, humidity and heat index",
+    lede: "Read a simulated DHT22 and show temperature, relative humidity, dew point and heat index. The model makes the difference between a raw reading and a derived comfort value visible without pretending to measure your room.",
+    features: [
+      ["sensor", "Temperature and humidity from one data pin"],
+      ["console", "Dew point and heat index calculated in the browser"],
+      ["pins", "Pull-up, supply range and sampling interval"],
+    ],
+    pinout: [
+      ["GPIO 4", "DHT22 DATA", "Use a 10 kOhm pull-up from DATA to 3.3 V. The bare sensor needs about 2.5 s between samples.", "#2aa38d"],
+      ["3V3", "Sensor supply", "Many bare DHT22 sensors accept 3.3-6 V, but the breakout may differ. Never feed 5 V data into an ESP32 pin.", "#d64a3a"],
+      ["GND", "Common ground", "Keep the data wire short; long unshielded runs pick up noise.", "#2f3547"],
+      ["OLED (optional)", "SDA / SCL", "A 3.3 V I2C OLED can share the same bus if its address and pull-ups are compatible.", "#8a63c9"],
+    ],
+    example: [
+      "Move <b>Temperature</b> and <b>Humidity</b> and watch the display and serial log update.",
+      "The heat index is a calculated comfort estimate, not a measured value. Dew point tells you how close the air is to condensation.",
+      "Use a sampling interval of at least 2 seconds for a DHT22. Reading too often returns repeated or invalid values.",
+      "A real enclosure changes both readings; calibrate against a reference and avoid placing the sensor against a hot regulator.",
+    ],
+    specs: [
+      ["Sensor", "Simulated DHT22 temperature and relative humidity"],
+      ["Input", "GPIO 4 with 10 kOhm pull-up to 3.3 V"],
+      ["Derived", "Dew point and heat index calculated from the model"],
+      ["Display", "Browser panel and optional simulated I2C OLED"],
+      ["Boundary", "No physical sensor, calibration or weather-proof enclosure"],
+    ],
+    params: [
+      range("temperature", "dht-sensor", "Temperature", -10, 50, 1, 24, "C"),
+      range("humidity", "dht-sensor", "Relative humidity", 10, 95, 1, 55, "%"),
+    ],
+    callouts: [
+      callout("dht-sensor", "sensor", "DHT22", "Move temperature and humidity; the derived values update.", 280, -240, "bottom"),
+      callout("dht-display", "console", "Simulated OLED", "Temperature, humidity, dew point and heat index.", 280, 190, "top"),
+    ],
+    sim: "library:dht",
+    code: `// Educational DHT22 model; no physical sensor is read.
+#include <DHT.h>
+#include <math.h>
+DHT dht(4, DHT22);
+const int OLED_ADDRESS = 0x3C;
+
+void setup() {
+  Serial.begin(115200);
+  dht.begin();
+  // Optional: start a 3.3 V I2C OLED at 0x3C here.
+}
+
+void loop() {
+  float t = dht.readTemperature();
+  float rh = dht.readHumidity();
+  if (isnan(t) || isnan(rh)) {
+    Serial.println("DHT22 read failed; check pull-up and wiring");
+    delay(2000);
+    return;
+  }
+  float dew = t - (100.0 - rh) / 5.0;
+  float hi = 0.5 * (t + 61.0 + (t - 68.0) * 1.2 + rh * 0.094);
+  if (hi < 80) hi = t; // simplified comfort approximation
+  Serial.printf("T %.1f C, RH %.0f %%, dew %.1f C, heat index %.1f C\\n",
+    t, rh, dew, hi);
+  delay(2000); // DHT22 needs a slow sampling interval
+}`,
+  },
+  {
+    id: "motor", library: true, title: "Motor driver",
+    cardTitle: "32. Motor driver", cardW: 290, thumb: "motor",
+    heading: "Direction and PWM speed control",
+    lede: "An L298N module drives a simulated DC motor from an external supply. Two direction pins choose the polarity and an enable pin carries PWM for speed. A GPIO never powers the motor directly, and the Arduino Uno equivalent is shown for comparison.",
+    features: [
+      ["motor", "Direction pins plus PWM enable"],
+      ["knob", "Speed, current and estimated rpm"],
+      ["bolt", "External 12 V motor supply with common ground"],
+    ],
+    pinout: [
+      ["GPIO 26 / 27", "IN1 / IN2 direction", "Set one HIGH and the other LOW to turn; both LOW coasts. Never set both HIGH.", "#3d6fc4"],
+      ["GPIO 14", "ENA PWM", "PWM on the enable pin sets speed. GPIO 14 is output-capable but can emit a boot signal; choose another pin if that matters.", "#8a63c9"],
+      ["12 V", "Motor supply", "Use a supply rated for the motor's stall current. The L298N has a voltage drop; it also needs its own ground reference.", "#d64a3a"],
+      ["GND", "Common ground", "Connect the ESP32 ground, driver ground and motor supply ground. Keep motor current out of the breadboard and board traces.", "#2f3547"],
+    ],
+    example: [
+      "Run the sketch and raise <b>Speed</b>. The motor spins faster and the current estimate increases.",
+      "Change <b>Direction</b> to reverse the polarity. The model stops the output briefly before reversing.",
+      "The Arduino Uno equivalent uses ENA on D9, IN1 on D8 and IN2 on D7 with <code>analogWrite()</code>. The ESP32 example uses LEDC PWM.",
+      "The L298N is an educational driver, not a precision servo controller. Real motors need a flyback path, decoupling and a supply that can deliver stall current.",
+    ],
+    specs: [
+      ["Driver", "Simulated L298N dual H-bridge"],
+      ["Control", "Direction pins plus PWM enable"],
+      ["Motor supply", "External 12 V model; common ground"],
+      ["Arduino mapping", "ENA D9, IN1 D8, IN2 D7 (Uno equivalent)"],
+      ["Boundary", "No physical motor, current measurement or safety certification"],
+    ],
+    params: [
+      range("speed", "motor-driver", "Speed", 0, 100, 5, 45, "%"),
+      { key: "direction", part: "motor-driver", label: "Direction", type: "choice", value: "forward",
+        options: [
+          { value: "forward", label: "Forward", code: { literal: "1" } },
+          { value: "reverse", label: "Reverse", code: { literal: "0" } },
+        ] },
+    ],
+    callouts: [
+      callout("motor-driver", "pins", "L298N driver", "IN1 / IN2 set direction; ENA carries PWM.", 280, -240, "bottom"),
+      callout("motor-unit", "motor", "DC motor", "Never power it from a GPIO or the board regulator.", 280, 180, "top"),
+      callout("motor-supply", "bolt", "External 12 V", "Size for stall current and share ground.", -310, 190, "top"),
+    ],
+    sim: "library:motor",
+    code: `// ESP32 LEDC PWM example; Arduino Uno uses analogWrite on D9.
+const int ENA = 14, IN1 = 26, IN2 = 27;
+const int PWM_CHANNEL = 0, PWM_FREQ = 20000, PWM_BITS = 8;
+const int SPEED = {{speed}}; // percent
+const bool FORWARD = {{direction.literal}};
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+  ledcSetup(PWM_CHANNEL, PWM_FREQ, PWM_BITS);
+  ledcAttachPin(ENA, PWM_CHANNEL);
+  ledcWrite(PWM_CHANNEL, 0);
+}
+
+void loop() {
+  int duty = map(SPEED, 0, 100, 0, 255);
+  digitalWrite(IN1, FORWARD ? HIGH : LOW);
+  digitalWrite(IN2, FORWARD ? LOW : HIGH);
+  ledcWrite(PWM_CHANNEL, duty);
+  Serial.printf("Motor %s at %d%% (duty %d)\\n",
+    FORWARD ? "forward" : "reverse", SPEED, duty);
+  delay(1000);
+}`,
+  },
 ];
 
 export const TOTAL_LESSONS = 20 + newLessons.length;
